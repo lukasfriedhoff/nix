@@ -22,6 +22,14 @@ in
   # `sudo darwin-rebuild switch` (deploy key installed out of band).
   lukasf.nixSecretsAccess.enable = true;
 
+  # Remote Login, key-only, for lukasfriedhoff. tux-h4xx-01 logs in with the
+  # shared personal desktop key.
+  lukasf.sshServer = {
+    enable = true;
+    user = "lukasfriedhoff";
+    authorizedKeyFiles = [ ../../../resources/ssh/authorized/tux-h4xx-01.pub ];
+  };
+
   # Hugging Face token for model downloads (anonymous pulls are throttled).
   # Decrypted by sops-nix at activation; the user-level LLM servers read it.
   sops.age.keyFile = "/Users/lukasfriedhoff/.config/sops/age/keys.txt";
