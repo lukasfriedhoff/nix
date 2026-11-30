@@ -161,6 +161,24 @@ in
       agentModel = defaultOpencodeModel;
     };
 
+    # OpenCode 2 + plugin set. Forgejo MCP reuses the host-scoped git token
+    # the credential helper above decrypts; GitLab reads GITLAB_TOKEN.
+    lukasf.opencode = {
+      enable = true;
+      plugins.gitlab = {
+        enable = true;
+        instanceUrl = "https://gitlab.apps.new-academy.group24.de";
+      };
+      forgejoMcp = {
+        enable = true;
+        url = "https://git.h4xx.io";
+        tokenFiles = [
+          "${secrets.primary}/git.h4xx.io.token.txt"
+          "${config.users.users.lukasfriedhoff.home}/git/lukasfriedhoff/nix-secrets/secrets/profiles/work/desktops/work-mbp-01/git.h4xx.io.token.txt"
+        ];
+      };
+    };
+
     programs.opencode = {
       enable = true;
       settings = {

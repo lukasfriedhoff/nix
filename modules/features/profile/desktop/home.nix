@@ -198,6 +198,9 @@ in
         agentModel = defaultOpencodeModel;
       };
 
+      # OpenCode 2 + plugin set (modules/features/dev/opencode/home.nix).
+      lukasf.opencode.enable = lib.mkDefault true;
+
       # Declarative opencode configuration (uses built-in Home Manager module)
       programs.opencode = {
         enable = true;

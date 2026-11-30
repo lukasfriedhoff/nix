@@ -5,7 +5,7 @@
   ...
 }:
 
-# Declarative oh-my-opencode setup. The upstream `bunx oh-my-opencode
+# Declarative oh-my-opencode setup (5.x, OpenCode 2 plugin API). The upstream `bunx oh-my-opencode
 # install` wizard only adds the plugin to opencode.json and writes an
 # oh-my-opencode.json with agent/category model routing - but it cannot edit
 # the Home Manager-managed opencode.json (read-only store symlink), so both
@@ -16,6 +16,8 @@ let
 
   agentNames = [
     "sisyphus"
+    "sisyphus-junior"
+    "hephaestus"
     "oracle"
     "librarian"
     "explore"
@@ -49,7 +51,11 @@ let
   settings = lib.recursiveUpdate (
     {
       "$schema" =
-        "https://raw.githubusercontent.com/code-yeongyu/oh-my-opencode/master/assets/oh-my-opencode.schema.json";
+        "https://raw.githubusercontent.com/code-yeongyu/oh-my-openagent/dev/assets/oh-my-opencode.schema.json";
+      # On by default upstream (PostHog). Nix pins the version, so the
+      # plugin must not update itself either.
+      telemetry = false;
+      auto_update = false;
     }
     // modelRouting
   ) cfg.extraSettings;
@@ -60,9 +66,9 @@ in
 
     version = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
-      default = "3.1.10";
+      default = "5.1.88";
       description = "oh-my-opencode npm version pinned in the plugin entry (null follows latest).";
-      example = "3.1.10";
+      example = "5.1.88";
     };
 
     agentModel = lib.mkOption {
@@ -84,12 +90,10 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    home.packages = [
-      pkgs.opencode
-      pkgs.bun
-    ];
+    home.packages = [ pkgs.bun ];
 
-    programs.opencode.settings.plugin = [
+    # OpenCode 2 key; 1.x read `plugin` (singular).
+    programs.opencode.settings.plugins = [
       ("oh-my-opencode" + lib.optionalString (cfg.version != null) "@${cfg.version}")
     ];
 

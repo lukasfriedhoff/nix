@@ -8,6 +8,10 @@ _final: prev:
   selkies = prev.callPackage ../pkgs/selkies { };
   selkies-desktop-image = prev.callPackage ../pkgs/selkies-desktop-image { };
   macmon = prev.callPackage ../pkgs/macmon { };
+
+  # OpenCode 2.x prebuilt; nixpkgs is still on 1.x. Consumed by
+  # modules/features/dev/opencode-plugins/home.nix.
+  opencode-v2 = prev.callPackage ../pkgs/opencode-v2 { };
   bpytop = prev.callPackage ../pkgs/bpytop { };
 
   # Read-only disk-diagnostics TUI (IO latency + SMART); not yet in pinned
