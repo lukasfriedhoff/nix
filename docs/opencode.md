@@ -2,6 +2,12 @@
 
 This document covers the OpenCode AI coding agent setup for this NixOS monorepo.
 
+Since 2026-11-30 the hosts run **OpenCode 2** (`pkgs/opencode-v2`, upstream
+prebuilt 2.4.3; nixpkgs is still on 1.x) via `lukasf.opencode`
+(`modules/features/dev/opencode/home.nix`). V2 reads the 1.x-shaped
+`opencode.json` the hosts generate and normalises it in memory
+(`opencode debug config` shows the result); V1 plugins no longer load.
+
 ## Configuration
 
 Configuration is stored in `~/.config/opencode/opencode.json`.
@@ -29,7 +35,9 @@ If `~/.config/opencode/skills` is empty, Home Manager bootstraps it once from:
 | File | Purpose |
 |------|---------|
 | `~/.config/opencode/opencode.json` | Main config (model, plugins, agents) |
-| `~/.config/opencode/oh-my-opencode.json` | Oh-My-OpenCode agent mappings |
+| `~/.config/opencode/dcp.jsonc` | Context-pruning thresholds (generated) |
+| `~/.config/opencode/snippets/*.md` | `#name` snippets (from `lukasf.opencode.snippets`) |
+| `~/.config/opencode/cli.json` | Terminal client preferences (V2, user-writable) |
 | `opencode.jsonc` | Repo instructions, compaction, watcher ignores, safety permissions |
 | `.opencode/agents/review.md` | Read-only repo review subagent |
 | `.opencode/skills/*/SKILL.md` | Project-specific skills |
@@ -46,20 +54,21 @@ The checked-in `opencode.jsonc` follows current OpenCode config patterns:
 
 ## Installed Plugins
 
-| Plugin | Purpose |
-|--------|---------|
-| `oh-my-opencode` | Background agents, LSP/AST tools, MCP integration |
-| `@op1/workspace` | Plans, notepads, worktrees, tmux, safety hooks |
-| `opencode-agent-skills` | Dynamic skills discovery |
-| `opencode-dynamic-context-pruning` | Token optimization via context pruning |
-| `opencode-snip` | 60-90% token reduction for shell output |
-| `opencode-direnv` | Auto-load .envrc environment variables |
-| `claude-code-safety-net` | Catches destructive commands |
-| `envsitter-guard` | Prevents .env file leaks |
-| `opencode-agent-tmux` | Tmux pane integration |
-| `opencode-notify` | Native OS notifications |
-| `opencode-handoff` | Session handoff prompts |
-| `opencode-quota` | Token usage tracking |
+Pinned in `lukasf.opencode`; OpenCode installs them on startup.
+
+| Plugin | Purpose | Usage |
+|--------|---------|-------|
+| `opencode-snippets` | Hashtag snippet expansion | `#name` in a prompt |
+| `@mumme-it/opencode-caveman` | Terse replies | `/caveman lite\|full\|ultra\|off` |
+| `@tarquinen/opencode-dcp` | Dynamic context pruning, scaled to 64k windows | automatic |
+| `opencode-gitlab-plugin` (work-mbp-01) | GitLab MR/issue/pipeline tools | needs `GITLAB_TOKEN` |
+| Forgejo MCP (work-mbp-01) | git.h4xx.io PRs/issues | sops-decrypted token; `opencode mcp list` |
+| `@devtheops/opencode-plugin-otel` | OTLP export (off until an endpoint is set) | `plugins.otel` |
+
+Not used: oh-my-opencode (on V2 its agents, tools and hooks are inactive;
+upstream moved the full harness to the separate OmO Native CLI), the
+kitlangton session-recap/PR-tracker plugins (0.1.x fail to load on 2.4.3,
+options kept off), godmode, skill-optimizer.
 
 ## Agents
 
@@ -70,17 +79,7 @@ The checked-in `opencode.jsonc` follows current OpenCode config patterns:
 | `build` | Full capabilities, can edit files | Implementing features, fixing bugs |
 | `plan` | Read-only, analysis and planning | Designing architecture, reviewing code |
 
-### Oh-My-OpenCode Agents
-
-| Agent | Purpose |
-|-------|---------|
-| `sisyphus` | Main orchestrator, delegates to specialists |
-| `oracle` | Architecture and debugging expert |
-| `librarian` | Code search and documentation |
-| `explore` | Fast codebase exploration |
-| `prometheus` | Performance optimization |
-| `metis` | Strategic planning |
-| `atlas` | Large-scale refactoring |
+Built-in subagents: `explore`, `general`, `review`; internal: `compaction`, `summary`, `title`.
 
 Switch agents with `tab` key in the TUI.
 

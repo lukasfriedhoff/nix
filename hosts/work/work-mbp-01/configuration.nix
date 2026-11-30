@@ -156,11 +156,6 @@ in
       OPENCODE_MODEL = defaultOpencodeModel;
     };
 
-    programs.oh-my-opencode = {
-      enable = true;
-      agentModel = defaultOpencodeModel;
-    };
-
     # OpenCode 2 + plugin set. Forgejo MCP reuses the host-scoped git token
     # the credential helper above decrypts; GitLab reads GITLAB_TOKEN.
     lukasf.opencode = {

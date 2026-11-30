@@ -58,7 +58,7 @@ in
           podman-compose
         ];
 
-        # Allow dynamic binaries from third-party installers (e.g., oh-my-opencode CLI).
+        # Allow dynamic binaries from third-party installers (e.g., native modules of opencode npm plugins).
         programs.nix-ld = {
           enable = true;
           libraries = with pkgs; [

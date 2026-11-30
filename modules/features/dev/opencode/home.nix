@@ -63,14 +63,11 @@ in
       contextPruning.enable = lib.mkEnableOption "dynamic context pruning (DCP)" // {
         default = true;
       };
-      sessionRecap.enable = lib.mkEnableOption "one-line session recap above the composer" // {
-        default = true;
-      };
-      prTracker.enable =
-        lib.mkEnableOption "GitHub PR/CI tracker in the sidebar (needs `gh auth login`)"
-        // {
-          default = true;
-        };
+      # Off: 0.1.x bundles an August opentui snapshot that clashes with
+      # 2.4.3's ("OPENTUI_FORCE_UNICODE is already registered"), so both
+      # kitlangton plugins fail to load. Re-enable on an upstream fix.
+      sessionRecap.enable = lib.mkEnableOption "one-line session recap above the composer";
+      prTracker.enable = lib.mkEnableOption "GitHub PR/CI tracker in the sidebar (needs `gh auth login`)";
 
       gitlab = {
         enable = lib.mkEnableOption "GitLab MR/issue/pipeline tools";

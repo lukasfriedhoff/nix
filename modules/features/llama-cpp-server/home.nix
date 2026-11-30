@@ -243,7 +243,7 @@ in
       type = lib.types.listOf lib.types.str;
       # --parallel 1: without it llama-server auto-creates 4 slots sharing
       # one unified KV cache of the preset window, so a few concurrent agent
-      # requests (oh-my-opencode fans out, tux adds more over the tunnel)
+      # requests (opencode subagents fan out, tux adds more over the tunnel)
       # exhaust it and every one of them fails with "Context size has been
       # exceeded". One slot keeps the full window; extra requests queue.
       default = [

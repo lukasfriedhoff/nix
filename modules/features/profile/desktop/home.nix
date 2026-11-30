@@ -193,11 +193,6 @@ in
       # Enable Nix-managed AI agents and skills (uses config.profiles.desktop from core)
       ai.enable = lib.mkDefault true;
 
-      programs.oh-my-opencode = {
-        enable = true;
-        agentModel = defaultOpencodeModel;
-      };
-
       # OpenCode 2 + plugin set (modules/features/dev/opencode/home.nix).
       lukasf.opencode.enable = lib.mkDefault true;
 
