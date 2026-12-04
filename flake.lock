@@ -461,10 +461,10 @@
     "nix-secrets": {
       "flake": false,
       "locked": {
-        "lastModified": 1795795772,
-        "narHash": "sha256-7nUk3i38GGIyeWgolPg1x1tT2KXaX21mDjM+uVBcLng=",
+        "lastModified": 1796383370,
+        "narHash": "sha256-gvOVIDkp0EiWcEuBTuNxEzVHhJPYExoJdxTc25ME0IE=",
         "ref": "main",
-        "rev": "e24cd5ddd4a26e65cdd43b6da81131ad8fc2332f",
+        "rev": "3ed7018a27fb0648cc0e540d6bb3de9aba7aabfa",
         "shallow": true,
         "type": "git",
         "url": "ssh://git@github.com/lukasfriedhoff/nix-secrets"
