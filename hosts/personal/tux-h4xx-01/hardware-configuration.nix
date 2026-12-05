@@ -48,14 +48,6 @@
       "dmask=0022"
     ];
   };
-  fileSystems."/home/lukasf/Nextcloud" = {
-    device = "/dev/nix/nextcloud";
-    fsType = "ext4";
-  };
-  fileSystems."/home/lukasf/media" = {
-    device = "/dev/nix/media";
-    fsType = "ext4";
-  };
 
   swapDevices = [
     { device = "/dev/disk/by-uuid/01915e20-31cd-4315-ae19-1bb4265edc98"; }

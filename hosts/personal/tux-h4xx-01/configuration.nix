@@ -51,9 +51,9 @@
   };
 
   fileSystems."/home/lukasf/Nextcloud" = {
-    device = lib.mkForce "/data/nextcloud";
-    fsType = lib.mkForce "none";
-    options = lib.mkForce [
+    device = "/data/nextcloud";
+    fsType = "none";
+    options = [
       "bind"
       "x-systemd.requires-mounts-for=/data"
     ];
@@ -78,9 +78,9 @@
   };
 
   fileSystems."/home/lukasf/media" = {
-    device = lib.mkForce "/data/media";
-    fsType = lib.mkForce "none";
-    options = lib.mkForce [
+    device = "/data/media";
+    fsType = "none";
+    options = [
       "bind"
       "x-systemd.requires-mounts-for=/data"
     ];
