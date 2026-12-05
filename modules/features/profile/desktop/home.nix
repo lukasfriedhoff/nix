@@ -37,6 +37,7 @@ let
   defaultOpenWebUiUrl = "http://srv4.lab.h4xx.io:3000";
   defaultLlmModel = "qwen3:8b";
   defaultOpencodeLlmModel = defaultLlmModel;
+  srv4ContextLimit = 32768;
   defaultOpencodeModel = "llama-cpp/${defaultOpencodeLlmModel}";
   kimiApiModel = "kimi-k3";
   favoriteLlmModels = [
@@ -195,6 +196,8 @@ in
 
       # OpenCode 2 + plugin set (modules/features/dev/opencode/home.nix).
       lukasf.opencode.enable = lib.mkDefault true;
+      # DCP compression thresholds follow the default (srv4) model window.
+      lukasf.opencode.contextLimit = lib.mkDefault srv4ContextLimit;
 
       # Declarative opencode configuration (uses built-in Home Manager module)
       programs.opencode = {
@@ -212,10 +215,21 @@ in
             npm = "@ai-sdk/openai-compatible";
             name = "llama.cpp";
             options.baseURL = resolvedLlmApiBaseUrl;
+            # limit.context must match the llama-server window on srv4
+            # (c = 32768 for every preset in
+            # scripts/servers/setup-srv4-llm-runtime.sh): without it opencode
+            # assumes a huge window, never compacts, and requests grow until
+            # the server rejects them.
             models = builtins.listToAttrs (
               map (model: {
                 name = model;
-                value.name = model;
+                value = {
+                  name = model;
+                  limit = {
+                    context = srv4ContextLimit;
+                    output = 8192;
+                  };
+                };
               }) favoriteLlmModels
             );
           };
