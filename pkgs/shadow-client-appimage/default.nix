@@ -22,6 +22,7 @@
   libpsl,
   libpulseaudio,
   libsecret,
+  libusb1,
   libuuid,
   libva,
   libvdpau,
@@ -63,11 +64,11 @@ stdenv.mkDerivation rec {
   # refreshed. Read from the bundled shadow-launcher.desktop
   # (X-AppImage-Version); resources/app.asar's package.json carries the same
   # value without the trailing build number.
-  version = "9.9.10481.17367";
+  version = "9.9.10489.17463";
 
   src = fetchurl {
     url = "https://update.shadow.tech/launcher/prod/linux/ubuntu_18.04/ShadowPC.AppImage";
-    hash = "sha256-KKrs5KeU3X5ncWEQvGVifUoSRRqrnAh5I262+RatTaE=";
+    hash = "sha256-z0NZkiW403KUM9SfSh8rK+sQSB7CdN/SwB3XVv/Pg/c=";
   };
 
   nativeBuildInputs = [
@@ -119,7 +120,16 @@ stdenv.mkDerivation rec {
     libxshmfence
     libxcb-image
     libxcb-render-util
+    libusb1
     zlib
+  ];
+
+  # Linked by ShadowPCDisplay since 9.9.10489 but not needed on this host:
+  # libsteam_api is the Steam SDK (Steam integration only) and libGLES_CM is the
+  # legacy GLES 1 name that no current driver ships.
+  autoPatchelfIgnoreMissingDeps = [
+    "libsteam_api.so"
+    "libGLES_CM.so.1"
   ];
 
   runtimeDependencies = [
@@ -127,6 +137,7 @@ stdenv.mkDerivation rec {
     dbus
     libGL
     libsecret
+    libusb1
     libva
     pulseaudio
     systemd
