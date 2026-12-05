@@ -164,6 +164,10 @@ in
           environment = {
             SELKIES_PORT = toString cfg.port;
             SELKIES_PUBLIC = lib.boolToString cfg.public;
+            # Serve the web client straight from the store. Without this the
+            # server extracts it to /tmp, where systemd-tmpfiles-clean deletes
+            # the files after 10 days and every page turns into a 404.
+            SELKIES_WEB_ROOT = "${cfg.package.web}";
           }
           // lib.optionalAttrs cfg.wayland.enable (
             {
