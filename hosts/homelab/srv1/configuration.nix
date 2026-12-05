@@ -121,6 +121,8 @@ in
     # Broadwell Xeon tower with the SSD fast tier — batch-capable, unlike
     # the USB-disk minis (srv2/srv8).
     powerClass = "performance";
+    # The cloud desktop (Sunshine, uinput) schedules on performance nodes.
+    ignoreCtrlAltDel = true;
     # Same pod ceiling as srv8/srv9; the kubelet default of 110 had srv1 at
     # capacity (KubeletTooManyPods) once srv8 stopped taking ordinary pods.
     extraFlags = [ "--kubelet-arg=max-pods=250" ];
