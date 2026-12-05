@@ -340,10 +340,13 @@ in
 
   config = mkIf cfg.enable (mkMerge [
     (mkIf cfg.ignoreCtrlAltDel {
-      # Masked target: a single press does nothing. The burst action is
+      # ctrl-alt-del.target is a symlink NixOS writes from ctrlAltDelUnit, so
+      # masking it means pointing that symlink at /dev/null (disabling the
+      # target unit instead collides with the symlink and fails the build).
+      # A single press then does nothing. The burst action is
       # separate (seven presses in two seconds force an immediate reboot by
       # default) and has to be switched off as well.
-      systemd.targets.ctrl-alt-del.enable = false;
+      systemd.ctrlAltDelUnit = "/dev/null";
       systemd.settings.Manager.CtrlAltDelBurstAction = "none";
     })
     {
