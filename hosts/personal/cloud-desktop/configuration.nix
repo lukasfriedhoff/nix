@@ -32,57 +32,66 @@
   # The real daily-driver session: Sway with the user's full HM config
   # (waybar, wofi, the shared tiling bindings), running on the wlroots
   # headless backend as a lingering user service — no seat, no DM.
+  #
+  # Sway is its own compositor and both streamers are its clients: Selkies
+  # (browser) captures it over screencopy and injects through the virtual
+  # keyboard/pointer protocols, Sunshine (Moonlight) captures it through
+  # xdg-desktop-portal-wlr and injects through uinput. Either can restart
+  # without taking the session down, and the output keeps its pinned mode
+  # whether or not a browser is attached — which is why this is not the
+  # "Sway nested in Selkies' compositor" layout (lukasf.selkies.wayland.nested):
+  # that one is only needed with a GPU, where wlroots cannot import
+  # pixelflux's dmabufs. In software mode (Pixman) direct capture works.
   desktop.sway.enable = true;
-  # Nested inside the selkies capture compositor, so selkies owns the
-  # session lifecycle: it starts first (wantedBy default.target), Sway
-  # attaches to its socket, and the session target follows Sway.
-  systemd.user.services.selkies.wantedBy = [ "default.target" ];
-
   systemd.user.services.sway-headless = {
-    description = "Sway session nested in the Selkies capture compositor";
+    description = "Headless Sway session for Selkies and Sunshine streaming";
     wantedBy = [ "default.target" ];
-    after = [ "selkies.service" ];
-    requires = [ "selkies.service" ];
     # Without the Home Manager config Sway starts on the stock one, which
     # never reaches sway-session.target; wait for the dotfile instead of
     # racing it (linger-users is ordered after HM activation as well).
     unitConfig.ConditionPathExists = "%h/.config/sway/config";
     environment = {
-      # A client of selkies' compositor, not its own backend: this is what
-      # avoids the dmabuf import failure of direct capture.
-      WLR_BACKENDS = "wayland";
+      # libinput next to headless: Sunshine's uinput keyboard and mouse are
+      # kernel devices, which the headless backend alone never reads.
+      WLR_BACKENDS = "headless,libinput";
+      # No logind seat in a pod; noop lets libinput open the device nodes
+      # directly with the user's own (input group) permissions.
+      LIBSEAT_BACKEND = "noop";
+      # Start with zero input devices: they appear when a client connects.
+      WLR_LIBINPUT_NO_DEVICES = "1";
+      WLR_HEADLESS_OUTPUTS = "1";
+      # Without a usable render node wlroots refuses llvmpipe and exits;
+      # a slow desktop beats a black one.
       WLR_RENDERER_ALLOW_SOFTWARE = "1";
     };
     serviceConfig = {
-      # WAYLAND_DISPLAY must name selkies' compositor socket, which only
-      # exists once selkies is up; probe rather than assume an index.
-      ExecStart = pkgs.writeShellScript "sway-nested" ''
-        for _ in $(seq 1 100); do
+      ExecStart = "/etc/profiles/per-user/${linuxUser}/bin/sway";
+      # Start the session target here rather than relying on the exec line
+      # inside the Home Manager sway config: in a pod that line does not
+      # reliably fire, and without it graphical-session.target — which
+      # selkies and sunshine are wantedBy — never activates.
+      # sway-session.target is a regular unit that BindsTo
+      # graphical-session.target, so starting it is both allowed and
+      # sufficient (graphical-session.target itself is passive: starting it
+      # directly exits 4 and, from ExecStartPost, that failure takes Sway
+      # down with it).
+      #
+      # The environment goes into the user manager first: the portal
+      # services are bus-activated and pick their backend from
+      # XDG_CURRENT_DESKTOP, so one started without it serves no ScreenCast
+      # at all and Sunshine finds nothing to capture.
+      ExecStartPost = pkgs.writeShellScript "sway-session-up" ''
+        for _ in $(seq 1 50); do
           for s in wayland-1 wayland-0; do
             if [ -S "$XDG_RUNTIME_DIR/$s" ]; then
-              export WAYLAND_DISPLAY="$s"
-              exec /etc/profiles/per-user/${linuxUser}/bin/sway
+              systemctl --user set-environment WAYLAND_DISPLAY="$s" XDG_CURRENT_DESKTOP=sway
+              systemctl --user try-restart xdg-desktop-portal-wlr.service xdg-desktop-portal.service || true
+              exec systemctl --user start sway-session.target
             fi
           done
           sleep 0.2
         done
-        echo "selkies compositor socket never appeared" >&2
-        exit 1
-      '';
-      # Start the session target once Sway's own socket exists: selkies
-      # auto-detects it as the app compositor for input and clipboard.
-      # (sway-session.target is a regular unit that BindsTo the passive
-      # graphical-session.target; starting the latter directly exits 4 and
-      # from ExecStartPost that failure would kill Sway.)
-      ExecStartPost = pkgs.writeShellScript "sway-session-up" ''
-        for _ in $(seq 1 50); do
-          if [ -S "$XDG_RUNTIME_DIR/wayland-2" ]; then
-            systemctl --user set-environment WAYLAND_DISPLAY=wayland-2
-            exec systemctl --user start sway-session.target
-          fi
-          sleep 0.2
-        done
-        echo "sway socket never appeared; not starting the session target" >&2
+        echo "no wayland socket appeared; not starting the session target" >&2
         exit 1
       '';
       Restart = "always";
@@ -101,18 +110,23 @@
     public = true;
     openFirewall = true;
     basicAuth.enable = false;
-    # Wayland, and selkies composites: it runs its own compositor (the
-    # capture target) and Sway nests inside it as a client, with input and
-    # clipboard auto-routed to Sway's own socket.
-    #
-    # Capturing Sway directly (wayland.hostDisplay) does NOT work here:
-    # wlroots cannot import the dmabufs pixelflux allocates and logs
-    # "eglCreateImageKHR ... EGL_BAD_MATCH / createImageFromDmaBufs failed"
-    # at frame rate, so the browser sits on "Waiting for stream" forever.
-    # Nested, both sides are smithay/wlroots talking their own buffers and
-    # the error is gone.
+    # Capture the Sway session (screencopy + virtual input), no Xorg dummy.
     wayland.enable = true;
-    wayland.nested = true;
     headless.enable = false;
   };
+
+  # Moonlight's way into the same session. Reached through a LAN-only
+  # LoadBalancer Service (stream ports only); the web UI on 47990 is not
+  # exposed and pairing goes through `kubectl port-forward`.
+  lukasf.sunshine = {
+    enable = true;
+    headless.enable = false;
+    portal.enable = true;
+    containerInput.enable = true;
+    # Mounted from the sunshine-web-credentials Secret (flux-apps).
+    credentialsDir = "/var/lib/sunshine-credentials";
+  };
+  # The nixpkgs module turns mDNS on for discovery; multicast does not leave
+  # the pod network and Moonlight adds the host by address anyway.
+  services.avahi.enable = false;
 }
