@@ -193,6 +193,14 @@ in
       description = "h4xx.io/power.class node label: heavy batch work (builds, transcode) is steered to `performance` nodes, always-on light services fit `efficient` ones.";
     };
 
+    ignoreCtrlAltDel = mkEnableOption ''
+      ignoring Ctrl+Alt+Del on the node's console. Needed where a privileged
+      pod injects input through uinput (the cloud desktop's Sunshine): uinput
+      devices are not namespaced, so the node's own kernel sees that virtual
+      keyboard and a Ctrl+Alt+Del typed into the streamed desktop would
+      reboot the node
+    '';
+
     tlsSans = mkOption {
       type = types.listOf types.str;
       default = [ ];
@@ -331,6 +339,13 @@ in
   };
 
   config = mkIf cfg.enable (mkMerge [
+    (mkIf cfg.ignoreCtrlAltDel {
+      # Masked target: a single press does nothing. The burst action is
+      # separate (seven presses in two seconds force an immediate reboot by
+      # default) and has to be switched off as well.
+      systemd.targets.ctrl-alt-del.enable = false;
+      systemd.settings.Manager.CtrlAltDelBurstAction = "none";
+    })
     {
       assertions = [
         {
