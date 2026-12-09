@@ -10,7 +10,7 @@ _final: prev:
   macmon = prev.callPackage ../pkgs/macmon { };
 
   # OpenCode 2.x prebuilt; nixpkgs is still on 1.x. Consumed by
-  # modules/features/dev/opencode-plugins/home.nix.
+  # modules/features/dev/opencode/home.nix.
   opencode-v2 = prev.callPackage ../pkgs/opencode-v2 { };
   bpytop = prev.callPackage ../pkgs/bpytop { };
 

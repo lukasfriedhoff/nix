@@ -100,6 +100,17 @@ in
       };
     };
 
+    servicePort = lib.mkOption {
+      type = lib.types.nullOr lib.types.port;
+      default = 4096;
+      description = ''
+        Port of the V2 background service. Its own default sits in the
+        ephemeral range (49374 here), where llama.cpp's router puts model
+        workers, so a loaded model can block opencode from starting.
+        `null` leaves the port to opencode.
+      '';
+    };
+
     contextLimit = lib.mkOption {
       type = lib.types.int;
       default = 65536;
@@ -164,6 +175,18 @@ in
             maxContextLimit = cfg.contextLimit * 3 / 4;
           };
         };
+      })
+
+      # service.json stays user-writable (`opencode service set` edits it), so
+      # merge the port in instead of linking a store file over it.
+      (lib.mkIf (cfg.servicePort != null) {
+        home.activation.opencodeServicePort = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+          f="${config.xdg.configHome}/opencode/service.json"
+          run mkdir -p "$(dirname "$f")"
+          [ -s "$f" ] || echo '{}' > "$f"
+          tmp=$(mktemp)
+          ${lib.getExe pkgs.jq} '.port = ${toString cfg.servicePort}' "$f" > "$tmp" && run mv "$tmp" "$f"
+        '';
       })
 
       (lib.mkIf pcfg.prTracker.enable { home.packages = [ pkgs.gh ]; })
