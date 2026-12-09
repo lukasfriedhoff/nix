@@ -208,6 +208,7 @@ in
               "qwen3.6:35b" = mkModel "qwen3.6:35b (fast, no thinking)" 65536 8192;
               "qwen3.6:35b-think" = mkModel "qwen3.6:35b (thinking)" 65536 32768;
               "qwen3.8:27b" = mkModel "qwen3.8:27b (thinking medium, vision, 128k)" 131072 32768;
+              "qwen4:35b" = mkModel "qwen4:35b (thinking)" 65536 32768;
               "gpt-oss:20b" = mkModel "gpt-oss:20b (reasoning medium)" 65536 16384;
               "gemma4:26b" = mkModel "gemma4:26b" 65536 16384;
             };

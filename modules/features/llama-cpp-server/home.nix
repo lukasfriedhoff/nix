@@ -90,7 +90,11 @@ let
     export HF_HUB_DOWNLOAD_TIMEOUT=30
     export HF_HUB_CACHE=${lib.escapeShellArg hubCache}
     echo "pulling $repo/$file into ${hubCache} (resumable; re-run if it stalls)" >&2
-    ${hfCli} download "$repo" "$file"
+    # Split GGUFs: fetch every shard next to the first one.
+    case "$file" in
+      *-00001-of-*.gguf) ${hfCli} download "$repo" --include "''${file%-00001-of-*}-*-of-*.gguf" ;;
+      *) ${hfCli} download "$repo" "$file" ;;
+    esac
     if [ -n "$draft_file" ]; then
       echo "pulling draft $draft_repo/$draft_file" >&2
       # hf prints the local path, in recent versions prefixed with "path=".
@@ -102,7 +106,7 @@ let
     fi
   '';
 
-  # The four models kept after benchmarking eleven candidates on work-mbp-01
+  # The models kept after benchmarking eleven candidates on work-mbp-01
   # (M5 Max, 36 GB, llama.cpp 0.6.0, Q4, 2026-10-30; numbers and the rest of
   # the field in docs/services/local-llm.md). Weights are read from the
   # Hugging Face hub cache (~/.cache/huggingface/hub, filled by llama-pull);
@@ -170,6 +174,24 @@ let
         spec-type = "draft-mtp";
         spec-draft-model = "${draftDir}/${drafts."qwen3.8:27b".link}";
         reasoning-effort = "medium";
+        temp = "1.0";
+        top-p = "0.95";
+        top-k = "20";
+        min-p = "0.0";
+      };
+
+      # Qwen4 35B-A3B (qwen4exp, needs llama.cpp >= 1.1.1 for the qwen4
+      # pre-tokenizer). Every quant carries the same 11.5 GB per-layer
+      # embedding table in shard 2; llama.cpp keeps that GET_ROWS input on
+      # the CPU, mmapped and paged on demand, so only shard 1 (23.7 GB at
+      # Q4_K_M) counts against the 28 GB Metal budget. Measured on the M5
+      # Max 2026-12-09, nothing else loaded: full 64k window, 30k-token
+      # prompt at 1380 tok/s prefill, 69 tok/s decode, no Metal OOM.
+      # Thinking is on by default (effort high); sampling per the model card.
+      "qwen4:35b" = common // {
+        hf-repo = "unsloth/Qwen4-35B-A3B-GGUF";
+        hf-file = "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf";
+        alias = "qwen4:35b,qwen4";
         temp = "1.0";
         top-p = "0.95";
         top-k = "20";
