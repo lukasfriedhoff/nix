@@ -119,6 +119,19 @@ in
       };
     };
 
+    pctx = {
+      enable = lib.mkEnableOption "the homelab pctx Code Mode MCP gateway";
+      url = lib.mkOption {
+        type = lib.types.str;
+        default = "http://10.3.20.49:8080/mcp";
+        description = ''
+          pctx MCP endpoint (flux-apps `apps/pctx`, MetalLB VIP `pctx_vip`).
+          The endpoint is unauthenticated by design upstream — it must only
+          ever be reachable on the LAN or over WireGuard.
+        '';
+      };
+    };
+
     forgejoMcp = {
       enable = lib.mkEnableOption "the Forgejo MCP server (PRs, issues, repos)";
       url = lib.mkOption {
@@ -182,6 +195,15 @@ in
         programs.opencode.settings.mcp.forgejo = {
           type = "local";
           command = [ "${forgejoMcp}" ];
+        };
+      })
+
+      (lib.mkIf cfg.pctx.enable {
+        # pctx is itself a Code Mode runtime (few tools, sandboxed execution
+        # server-side), so opencode's own codemode wrapper stays off for it.
+        programs.opencode.settings.mcp.pctx = {
+          type = "remote";
+          url = cfg.pctx.url;
         };
       })
     ]
