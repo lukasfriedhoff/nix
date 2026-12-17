@@ -256,7 +256,7 @@ Expected disk shape for this example:
 ## Notes
 
 - `--force` will undefine/recreate an existing domain and overwrite disk/seed files.
-- To fully clean a VM and leftover pool volumes, use `scripts/vms/remove-qemu-vm.sh --name <vm-name>`.
+- Preview removal of a VM and its attached file disks with `scripts/vms/remove-qemu-vm.sh --name <vm-name> --dry-run`. Use `--pool <pool> --volume <name>` for orphaned storage. Explicit selectors replace automatic disk discovery.
 - In `cloud` mode, `--disk-format qcow2` is required (overlay disk from base image).
 - `--extra-disk` lets you create/attach additional disks in one call so serial+format stay correct.
 - In `iso` mode, the script defines boot order as `hd` first then `cdrom` (installer still boots on first run, but post-install reboot will prefer disk).
