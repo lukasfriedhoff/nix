@@ -40,6 +40,17 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  # Bootstrap tools (git, openssh) pinned to the flake.lock nixpkgs rev. The
+  # bare `nixpkgs` registry alias resolves to the nixpkgs-unstable CHANNEL
+  # tarball - the one unpinned download left in this workflow - and the first
+  # cold-store runs after the ci-nix-store volume was reseeded (tasks 1120 and
+  # 1122, 2026-12-17) died ~18s in, mid channel unpack. Same lesson as the
+  # pinned kustomize/flux installers in flux-apps' verify workflow. Keep this
+  # rev in sync with flake.lock when nixpkgs moves; drift only costs cache
+  # reuse, not correctness.
+  BOOTSTRAP_NIXPKGS: github:nixos/nixpkgs/4533d9293756b63904b7238acb84ac8fe4c8c2c4
+
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -78,7 +89,7 @@ jobs:
       - name: Checkout (git from nixpkgs, no node in nixos/nix)
         run: |
           set -eu
-          git="$(nix build --no-link --print-out-paths nixpkgs#git)"
+          git="$(nix build --no-link --print-out-paths "$BOOTSTRAP_NIXPKGS#git")"
           g() { "$git/bin/git" -c safe.directory='*' "$@"; }
           cd "$GITHUB_WORKSPACE"
           g init --quiet
@@ -91,8 +102,8 @@ jobs:
           set -eu
           # ^out: openssh has a separate man output and --print-out-paths lists
           # both, which turned "$openssh/bin/ssh-keyscan" into garbage.
-          openssh="$(nix build --no-link --print-out-paths 'nixpkgs#openssh^out')"
-          git="$(nix build --no-link --print-out-paths nixpkgs#git)"
+          openssh="$(nix build --no-link --print-out-paths "$BOOTSTRAP_NIXPKGS#openssh^out")"
+          git="$(nix build --no-link --print-out-paths "$BOOTSTRAP_NIXPKGS#git")"
           printf '%s/bin\n%s/bin\n' "$openssh" "$git" >> "$GITHUB_PATH"
 
           mkdir -p "$HOME/.ssh"
@@ -193,7 +204,7 @@ jobs:
           set -eu
           token='${{ secrets.DEPLOY_PUSH_TOKEN }}'
           [ -n "$token" ] || token='${{ secrets.FORGEJO_TOKEN }}'
-          git="$(nix build --no-link --print-out-paths nixpkgs#git)/bin/git"
+          git="$(nix build --no-link --print-out-paths "$BOOTSTRAP_NIXPKGS#git")/bin/git"
           "$git" clone --bare --quiet \
             "https://ci:$token@git.h4xx.io/lukasf/nix.git" /tmp/nix.git
           "$git" -C /tmp/nix.git push origin "${{ github.sha }}:refs/heads/deploy"
