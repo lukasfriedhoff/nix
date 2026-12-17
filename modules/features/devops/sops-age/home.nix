@@ -43,6 +43,7 @@ in
 
         sopsBin = lib.getExe pkgs.sops;
         gpgBin = lib.getExe pkgs.gnupg;
+        gpgconf = lib.getExe' pkgs.gnupg "gpgconf";
         sshKeyPrivSecret = secretPath "git-personal-ed25519.priv";
         gpgSecret = secretPath "git-personal-gpg.asc";
         cloudflareApiMgmtToken = secretPath "cloudflare/api-mgmt.token.txt";
@@ -93,11 +94,40 @@ in
           set -eu
           export SOPS_AGE_KEY_FILE='${ageKeyFile}'
 
+          ${lib.optionalString pkgs.stdenv.isLinux ''
+            # Before login GnuPG can create fallback sockets under ~/.gnupg.
+            # Remember only sockets absent before this activation.
+            new_agent=
+            new_keybox=
+            if [ ! -d "/run/user/$(id -u)" ]; then
+              agent=$(${gpgconf} --list-dirs agent-socket)
+              keybox=$(${gpgconf} --list-dirs keyboxd-socket)
+              [ -e "$agent" ] || new_agent=$agent
+              [ -e "$keybox" ] || new_keybox=$keybox
+            fi
+          ''}
           if ! ${gpgBin} --list-secret-keys 7357275F6DFB9956E72B5BF9F52D0D35FC8BD0DF >/dev/null 2>&1; then
             if [ -f '${gpgSecret}' ]; then
               ${sopsBin} -d '${gpgSecret}' | ${gpgBin} --batch --yes --import - || true
             fi
           fi
+
+          # An imported key carries no ownertrust; without it gpg refuses to
+          # encrypt to our own key (Evolution's encrypt-to-self and autosave).
+          echo '7357275F6DFB9956E72B5BF9F52D0D35FC8BD0DF:6:' \
+            | ${gpgBin} --batch --import-ownertrust >/dev/null 2>&1 || true
+
+          ${lib.optionalString pkgs.stdenv.isLinux ''
+            # Release the fallback keybox lock. Leave all session agents alone.
+            if [ ! -d "/run/user/$(id -u)" ]; then
+              if [ -S "$new_agent" ]; then
+                ${gpgconf} --kill gpg-agent || true
+              fi
+              if [ -S "$new_keybox" ]; then
+                ${gpgconf} --kill keyboxd || true
+              fi
+            fi
+          ''}
         '';
 
         # --- robust SSH key install from SOPS, matching your filenames ---
