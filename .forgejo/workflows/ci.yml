@@ -69,13 +69,18 @@ jobs:
         run: |
           mkdir -p /etc/nix
           # Homelab Attic first, cache.nixos.org (the default) as fallback;
-          # a short timeout + fallback keep CI independent of the homelab cache.
+          # a bounded timeout + fallback keep CI independent of the homelab
+          # cache. 30s, not 5: first-touch connects to github.com and
+          # attic.h4xx.io from this container exceed 5s (nix run 962 died on
+          # "Timeout was reached (28)" for both), while curl with its default
+          # timeout pulls github releases fine on the same runner. 30s still
+          # bounds a dead cache; fallback then kicks in.
           printf '%s\n' \
             'experimental-features = nix-command flakes' \
             'accept-flake-config = true' \
             'extra-substituters = https://attic.h4xx.io/homelab?priority=30' \
             'extra-trusted-public-keys = homelab:KFrqDSi76JxQ7V7R6j5PGM+T9Nk/2A/+CLmp5/G76Hg=' \
-            'connect-timeout = 5' \
+            'connect-timeout = 30' \
             'fallback = true' >> /etc/nix/nix.conf
           # Keep the persistent store bounded (it shares the dind PVC).
           used="$(du -sm /nix/store | cut -f1)"
@@ -172,13 +177,18 @@ jobs:
         run: |
           mkdir -p /etc/nix
           # Homelab Attic first, cache.nixos.org (the default) as fallback;
-          # a short timeout + fallback keep CI independent of the homelab cache.
+          # a bounded timeout + fallback keep CI independent of the homelab
+          # cache. 30s, not 5: first-touch connects to github.com and
+          # attic.h4xx.io from this container exceed 5s (nix run 962 died on
+          # "Timeout was reached (28)" for both), while curl with its default
+          # timeout pulls github releases fine on the same runner. 30s still
+          # bounds a dead cache; fallback then kicks in.
           printf '%s\n' \
             'experimental-features = nix-command flakes' \
             'accept-flake-config = true' \
             'extra-substituters = https://attic.h4xx.io/homelab?priority=30' \
             'extra-trusted-public-keys = homelab:KFrqDSi76JxQ7V7R6j5PGM+T9Nk/2A/+CLmp5/G76Hg=' \
-            'connect-timeout = 5' \
+            'connect-timeout = 30' \
             'fallback = true' >> /etc/nix/nix.conf
           # Keep the persistent store bounded (it shares the dind PVC).
           used="$(du -sm /nix/store | cut -f1)"
