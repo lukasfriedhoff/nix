@@ -40,6 +40,17 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  # Bootstrap tools (git, openssh) pinned to the flake.lock nixpkgs rev. The
+  # bare `nixpkgs` registry alias resolves to the nixpkgs-unstable CHANNEL
+  # tarball - the one unpinned download left in this workflow - and the first
+  # cold-store runs after the ci-nix-store volume was reseeded (tasks 1120 and
+  # 1122, 2026-12-17) died ~18s in, mid channel unpack. Same lesson as the
+  # pinned kustomize/flux installers in flux-apps' verify workflow. Keep this
+  # rev in sync with flake.lock when nixpkgs moves; drift only costs cache
+  # reuse, not correctness.
+  BOOTSTRAP_NIXPKGS: github:nixos/nixpkgs/4533d9293756b63904b7238acb84ac8fe4c8c2c4
+
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -58,13 +69,18 @@ jobs:
         run: |
           mkdir -p /etc/nix
           # Homelab Attic first, cache.nixos.org (the default) as fallback;
-          # a short timeout + fallback keep CI independent of the homelab cache.
+          # a bounded timeout + fallback keep CI independent of the homelab
+          # cache. 30s, not 5: first-touch connects to github.com and
+          # attic.h4xx.io from this container exceed 5s (nix run 962 died on
+          # "Timeout was reached (28)" for both), while curl with its default
+          # timeout pulls github releases fine on the same runner. 30s still
+          # bounds a dead cache; fallback then kicks in.
           printf '%s\n' \
             'experimental-features = nix-command flakes' \
             'accept-flake-config = true' \
             'extra-substituters = https://attic.h4xx.io/homelab?priority=30' \
             'extra-trusted-public-keys = homelab:KFrqDSi76JxQ7V7R6j5PGM+T9Nk/2A/+CLmp5/G76Hg=' \
-            'connect-timeout = 5' \
+            'connect-timeout = 30' \
             'fallback = true' >> /etc/nix/nix.conf
           # Keep the persistent store bounded (it shares the dind PVC).
           used="$(du -sm /nix/store | cut -f1)"
@@ -78,7 +94,7 @@ jobs:
       - name: Checkout (git from nixpkgs, no node in nixos/nix)
         run: |
           set -eu
-          git="$(nix build --no-link --print-out-paths nixpkgs#git)"
+          git="$(nix build --no-link --print-out-paths "$BOOTSTRAP_NIXPKGS#git")"
           g() { "$git/bin/git" -c safe.directory='*' "$@"; }
           cd "$GITHUB_WORKSPACE"
           g init --quiet
@@ -91,8 +107,8 @@ jobs:
           set -eu
           # ^out: openssh has a separate man output and --print-out-paths lists
           # both, which turned "$openssh/bin/ssh-keyscan" into garbage.
-          openssh="$(nix build --no-link --print-out-paths 'nixpkgs#openssh^out')"
-          git="$(nix build --no-link --print-out-paths nixpkgs#git)"
+          openssh="$(nix build --no-link --print-out-paths "$BOOTSTRAP_NIXPKGS#openssh^out")"
+          git="$(nix build --no-link --print-out-paths "$BOOTSTRAP_NIXPKGS#git")"
           printf '%s/bin\n%s/bin\n' "$openssh" "$git" >> "$GITHUB_PATH"
 
           mkdir -p "$HOME/.ssh"
@@ -100,6 +116,23 @@ jobs:
           printf '%s\n' "${{ secrets.NIX_SECRETS_DEPLOY_KEY }}" > "$HOME/.ssh/id_ed25519"
           chmod 600 "$HOME/.ssh/id_ed25519"
           "$openssh/bin/ssh-keyscan" -t rsa,ed25519 github.com >> "$HOME/.ssh/known_hosts"
+
+      # Egress from this container degrades mid-job: in runs 963/964 the first
+      # input fetched ~14 min in timed out (3 retries, 30s each, all inside
+      # the broken window) while the dozens fetched in the first minutes
+      # succeeded - and the same URL downloads in <1s from the LAN. Fetch
+      # every flake input up front while the path is good; the host evals
+      # below then read from the store and never touch the network.
+      - name: Prefetch flake inputs
+        run: |
+          set -eu
+          for attempt in 1 2 3; do
+            if nix flake archive --json > /dev/null; then exit 0; fi
+            echo "(prefetch attempt $attempt failed, retrying in 60s)" >&2
+            sleep 60
+          done
+          echo "(prefetch failed 3x)" >&2
+          exit 1
 
       - name: Format check
         run: nix fmt -- --ci .
@@ -117,6 +150,18 @@ jobs:
         run: |
           set -eu
           names() { nix eval --raw ".#$1" --apply 'x: builtins.concatStringsSep "\n" (builtins.attrNames x)'; }
+          # Backstop for the degrading egress (see the prefetch step): eval
+          # errors are deterministic, so retrying only ever forgives transient
+          # fetch failures, and fetched inputs persist in the store.
+          ev() {
+            for attempt in 1 2 3; do
+              if nix eval --raw "$1"; then return 0; fi
+              echo "(eval attempt $attempt for $1 failed, retrying in 60s)" >&2
+              sleep 60
+            done
+            echo "(eval failed 3x for $1)" >&2
+            return 1
+          }
           evaluate() {
             outputs=$(names "$1")
             if [ -z "$outputs" ]; then
@@ -125,7 +170,7 @@ jobs:
             fi
             for h in $outputs; do
               echo "::group::$1.$h"
-              nix eval --raw ".#$1.\"$h\".$2.drvPath"
+              ev ".#$1.\"$h\".$2.drvPath"
               echo
               echo "::endgroup::"
             done
@@ -161,13 +206,18 @@ jobs:
         run: |
           mkdir -p /etc/nix
           # Homelab Attic first, cache.nixos.org (the default) as fallback;
-          # a short timeout + fallback keep CI independent of the homelab cache.
+          # a bounded timeout + fallback keep CI independent of the homelab
+          # cache. 30s, not 5: first-touch connects to github.com and
+          # attic.h4xx.io from this container exceed 5s (nix run 962 died on
+          # "Timeout was reached (28)" for both), while curl with its default
+          # timeout pulls github releases fine on the same runner. 30s still
+          # bounds a dead cache; fallback then kicks in.
           printf '%s\n' \
             'experimental-features = nix-command flakes' \
             'accept-flake-config = true' \
             'extra-substituters = https://attic.h4xx.io/homelab?priority=30' \
             'extra-trusted-public-keys = homelab:KFrqDSi76JxQ7V7R6j5PGM+T9Nk/2A/+CLmp5/G76Hg=' \
-            'connect-timeout = 5' \
+            'connect-timeout = 30' \
             'fallback = true' >> /etc/nix/nix.conf
           # Keep the persistent store bounded (it shares the dind PVC).
           used="$(du -sm /nix/store | cut -f1)"
@@ -193,7 +243,7 @@ jobs:
           set -eu
           token='${{ secrets.DEPLOY_PUSH_TOKEN }}'
           [ -n "$token" ] || token='${{ secrets.FORGEJO_TOKEN }}'
-          git="$(nix build --no-link --print-out-paths nixpkgs#git)/bin/git"
+          git="$(nix build --no-link --print-out-paths "$BOOTSTRAP_NIXPKGS#git")/bin/git"
           "$git" clone --bare --quiet \
             "https://ci:$token@git.h4xx.io/lukasf/nix.git" /tmp/nix.git
           "$git" -C /tmp/nix.git push origin "${{ github.sha }}:refs/heads/deploy"
