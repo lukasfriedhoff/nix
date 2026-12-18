@@ -101,7 +101,7 @@ in
           # targets here (alacritty, vscode, kvantum) need no overlay.
           stylix.overlays.enable = false;
         }
-        (lib.mkIf pkgs.stdenv.isLinux {
+        (lib.mkIf (pkgs.stdenv.isLinux && config.qt.kvantum.enable && config.qt.kvantum.themes != [ ]) {
           # Stylix/Kvantum sometimes leaves a legacy symlinked Base16Kvantum dir from
           # older generations. HM then tries to back up files inside /nix/store and
           # fails with "Read-only file system". Normalize before link checks.

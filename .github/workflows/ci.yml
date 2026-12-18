@@ -49,21 +49,24 @@ jobs:
       # comin deploys, and this catches those per host.
       - name: Evaluate hosts
         run: |
-          set -euo pipefail
-          hosts=$(nix eval --json .#nixosConfigurations --apply builtins.attrNames | jq -r '.[]')
-          for h in $hosts; do
-            echo "::group::nixosConfigurations.$h"
-            nix eval --raw ".#nixosConfigurations.\"$h\".config.system.build.toplevel.drvPath"
-            echo
-            echo "::endgroup::"
-          done
-          darwins=$(nix eval --json .#darwinConfigurations --apply builtins.attrNames | jq -r '.[]')
-          for h in $darwins; do
-            echo "::group::darwinConfigurations.$h"
-            nix eval --raw ".#darwinConfigurations.\"$h\".system.drvPath"
-            echo
-            echo "::endgroup::"
-          done
+          set -eu
+          names() { nix eval --raw ".#$1" --apply 'x: builtins.concatStringsSep "\n" (builtins.attrNames x)'; }
+          evaluate() {
+            outputs=$(names "$1")
+            if [ -z "$outputs" ]; then
+              echo "No outputs discovered for $1" >&2
+              exit 1
+            fi
+            for h in $outputs; do
+              echo "::group::$1.$h"
+              nix eval --raw ".#$1.\"$h\".$2.drvPath"
+              echo
+              echo "::endgroup::"
+            done
+          }
+          evaluate nixosConfigurations config.system.build.toplevel
+          evaluate darwinConfigurations system
+          evaluate homeConfigurations activationPackage
 
   # comin on the servers tracks the `deploy` branch. Fast-forward it only
   # after checks pass, so a broken eval on develop can never reach a host.
@@ -86,10 +89,12 @@ jobs:
       # mirror first and falls back to this one - see
       # modules/features/comin/nixos.nix. FORGEJO_TOKEN is a repo Actions
       # secret (Forgejo PAT, write:repository).
-      # The runner checks out the GitHub MIRROR, which can lag Forgejo by a
-      # few seconds (sync_on_commit) - pushing that stale HEAD used to lose a
-      # non-fast-forward race. Fetch Forgejo's develop and promote THAT.
+      # Refuse a stale mirror or a branch that advanced during checks.
       - name: Fast-forward deploy branch (on Forgejo, the primary)
         run: |
           git fetch "https://ci:${{ secrets.FORGEJO_TOKEN }}@git.h4xx.io/lukasf/nix.git" develop
-          git push "https://ci:${{ secrets.FORGEJO_TOKEN }}@git.h4xx.io/lukasf/nix.git" FETCH_HEAD:refs/heads/deploy
+          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
+            echo "Forgejo develop differs from the checked commit. Sync and rerun CI." >&2
+            exit 1
+          fi
+          git push "https://ci:${{ secrets.FORGEJO_TOKEN }}@git.h4xx.io/lukasf/nix.git" "$GITHUB_SHA:refs/heads/deploy"

@@ -10,13 +10,14 @@ Usage: scripts/vms/remove-qemu-vm.sh --name <vm-name> [options]
 Safely cleans up a libvirt VM:
   - destroys the domain if running
   - undefines the domain (with --nvram when supported)
-  - deletes leftover volumes matching the VM name prefix
+  - deletes file disks attached to the persistent domain in selected pools
   - handles directory-backed volumes (for example in a tmp pool)
 
 Defaults:
   connect URI: qemu:///system
   pools:       all libvirt pools
-  volume match prefixes: <name>, <name>-
+  storage:     attached file disks only, excluding disks used by other VMs
+  Explicit selectors replace this default and can remove orphaned volumes.
 
 Options:
   --name <name>                 Domain/VM name (required)
@@ -182,14 +183,17 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --prefix)
+      [[ -n "$2" ]] || die "--prefix cannot be empty"
       prefixes+=("$2")
       shift 2
       ;;
     --contains)
+      [[ -n "$2" ]] || die "--contains cannot be empty"
       contains+=("$2")
       shift 2
       ;;
     --volume)
+      [[ -n "$2" ]] || die "--volume cannot be empty"
       exact_volumes+=("$2")
       shift 2
       ;;
@@ -240,13 +244,44 @@ for pool in "${pools[@]}"; do
 done
 pools=("${uniq_pools[@]}")
 
-if [[ "${#prefixes[@]}" -eq 0 ]]; then
-  prefixes=("$name" "${name}-")
+# Resolve disk paths before removing the definition. Never guess ownership
+# from a domain name. Explicit selectors also work for orphaned volumes.
+disks=()
+other_disks=()
+automatic=false
+if (( ${#prefixes[@]} + ${#contains[@]} + ${#exact_volumes[@]} == 0 )); then
+  automatic=true
 fi
+
+disk_paths() {
+  virsh --connect "$connect_uri" domblklist "$@" --details |
+    awk '$1 == "file" && $2 == "disk" && $4 ~ /^\// {
+      sub(/^[[:space:]]*[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+/, "")
+      print
+    }'
+}
 
 echo ">> Cleanup target: name=${name} connect=${connect_uri}"
 
 if virsh --connect "$connect_uri" dominfo "$name" >/dev/null 2>&1; then
+  if [[ "$automatic" == true && "$keep_volumes" == false ]]; then
+    paths=$(disk_paths "$name" --inactive)
+    mapfile -t disks <<< "$paths"
+    domains=$(virsh --connect "$connect_uri" list --all --name)
+    while IFS= read -r domain; do
+      [[ -n "$domain" && "$domain" != "$name" ]] || continue
+      for mode in live inactive; do
+        flags=()
+        if [[ "$mode" == inactive ]]; then
+          flags+=(--inactive)
+        fi
+        paths=$(disk_paths "$domain" "${flags[@]}")
+        while IFS= read -r path; do
+          [[ -z "$path" ]] || other_disks+=("$path")
+        done <<< "$paths"
+      done
+    done <<< "$domains"
+  fi
   state="$(virsh --connect "$connect_uri" domstate "$name" 2>/dev/null || true)"
   if [[ "$state" != "shut off" && -n "$state" ]]; then
     run_cmd virsh --connect "$connect_uri" destroy "$name"
@@ -267,36 +302,31 @@ fi
 to_delete=()
 
 for pool in "${pools[@]}"; do
-  if ! virsh --connect "$connect_uri" pool-refresh "$pool" >/dev/null 2>&1; then
+  if [[ "$dry_run" == false ]] && ! virsh --connect "$connect_uri" pool-refresh "$pool" >/dev/null 2>&1; then
     echo ">> Warning: failed to refresh pool '${pool}' before scan" >&2
   fi
 
   while IFS= read -r vol; do
     [[ -n "$vol" ]] || continue
-    matched=false
-    for pfx in "${prefixes[@]}"; do
-      if [[ "$vol" == "${pfx}"* ]]; then
-        key="${pool}:${vol}"
-        if ! contains_value "$key" "${to_delete[@]}"; then
-          to_delete+=("$key")
-        fi
-        matched=true
-        break
+    if [[ "$automatic" == true ]]; then
+      path=$(virsh --connect "$connect_uri" vol-path "$vol" "$pool") || continue
+      [[ -n "$path" ]] || continue
+      contains_value "$path" "${disks[@]}" || continue
+      if contains_value "$path" "${other_disks[@]}"; then
+        echo ">> Keeping shared disk $path"
+        continue
       fi
-    done
-    if [[ "$matched" == true ]]; then
-      continue
+    else
+      matched=false
+      for pfx in "${prefixes[@]}"; do
+        if [[ "$vol" == "$pfx"* ]]; then matched=true; fi
+      done
+      for needle in "${contains[@]}"; do
+        if [[ "$vol" == *"$needle"* ]]; then matched=true; fi
+      done
+      [[ "$matched" == true ]] || continue
     fi
-
-    for needle in "${contains[@]}"; do
-      if [[ -n "$needle" && "$vol" == *"$needle"* ]]; then
-        key="${pool}:${vol}"
-        if ! contains_value "$key" "${to_delete[@]}"; then
-          to_delete+=("$key")
-        fi
-        break
-      fi
-    done
+    to_delete+=("${pool}:${vol}")
   done < <(list_pool_volumes "$pool" || true)
 
   for vol in "${exact_volumes[@]}"; do

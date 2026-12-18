@@ -117,18 +117,22 @@ jobs:
         run: |
           set -eu
           names() { nix eval --raw ".#$1" --apply 'x: builtins.concatStringsSep "\n" (builtins.attrNames x)'; }
-          for h in $(names nixosConfigurations); do
-            echo "::group::nixosConfigurations.$h"
-            nix eval --raw ".#nixosConfigurations.\"$h\".config.system.build.toplevel.drvPath"
-            echo
-            echo "::endgroup::"
-          done
-          for h in $(names darwinConfigurations); do
-            echo "::group::darwinConfigurations.$h"
-            nix eval --raw ".#darwinConfigurations.\"$h\".system.drvPath"
-            echo
-            echo "::endgroup::"
-          done
+          evaluate() {
+            outputs=$(names "$1")
+            if [ -z "$outputs" ]; then
+              echo "No outputs discovered for $1" >&2
+              exit 1
+            fi
+            for h in $outputs; do
+              echo "::group::$1.$h"
+              nix eval --raw ".#$1.\"$h\".$2.drvPath"
+              echo
+              echo "::endgroup::"
+            done
+          }
+          evaluate nixosConfigurations config.system.build.toplevel
+          evaluate darwinConfigurations system
+          evaluate homeConfigurations activationPackage
 
   # comin on the servers tracks `deploy`. Fast-forward it only after checks
   # pass, so a broken eval can never reach a host.

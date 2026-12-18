@@ -605,7 +605,6 @@
             let
               mkStandaloneHome =
                 {
-                  username,
                   system,
                   profile,
                   extraImports ? [ ],
@@ -621,13 +620,10 @@
                   pkgs = hmPkgs;
                   extraSpecialArgs = mkSpecialArgs profile;
                   modules = featureModules.home ++ extraImports;
-                  inherit username;
-                  homeDirectory = if system == darwinSystem then "/Users/${username}" else "/home/${username}";
                 };
             in
             {
               "${linuxUser}@desktop" = mkStandaloneHome {
-                username = linuxUser;
                 system = linuxSystem;
                 profile = "tux";
                 extraImports = [
@@ -635,9 +631,12 @@
                 ];
               };
               "${macUser}@work-mbp-01" = mkStandaloneHome {
-                username = macUser;
                 system = darwinSystem;
                 profile = "mac";
+                extraImports = [
+                  stylix.homeModules.stylix
+                  inputs.mac-app-util.homeManagerModules.default
+                ];
               };
             };
         };
