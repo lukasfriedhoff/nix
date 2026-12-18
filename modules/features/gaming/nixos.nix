@@ -63,6 +63,9 @@ in
           export __VK_LAYER_NV_optimus=NVIDIA_only
           exec "$@"
         '';
+        # Stops every leftover Steam process (client, web helper, sandbox,
+        # runtime tools) so the next start is clean.
+        steamKill = pkgs.writeShellScriptBin "steam-kill" (builtins.readFile ./steam-kill.sh);
         steamGameWrapper = pkgs.writeShellScriptBin "steam-game" ''
           set -euo pipefail
           if [ $# -lt 1 ]; then
@@ -104,6 +107,7 @@ in
         discord
         steam-tui
         steamGameWrapper
+        steamKill
         nvidiaOffload
         ludusavi # Game save backup tool
         config.hardware.nvidia.package.settings
