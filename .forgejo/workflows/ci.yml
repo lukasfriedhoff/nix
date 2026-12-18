@@ -80,7 +80,7 @@ jobs:
             'accept-flake-config = true' \
             'extra-substituters = https://attic.h4xx.io/homelab?priority=30' \
             'extra-trusted-public-keys = homelab:KFrqDSi76JxQ7V7R6j5PGM+T9Nk/2A/+CLmp5/G76Hg=' \
-            'connect-timeout = 30' \
+            'connect-timeout = 60' \
             'fallback = true' >> /etc/nix/nix.conf
           # Keep the persistent store bounded (it shares the dind PVC).
           used="$(du -sm /nix/store | cut -f1)"
@@ -94,7 +94,19 @@ jobs:
       - name: Checkout (git from nixpkgs, no node in nixos/nix)
         run: |
           set -eu
-          git="$(nix build --no-link --print-out-paths "$BOOTSTRAP_NIXPKGS#git")"
+          # Run 978 died on the very first fetch of the job (the pinned
+          # nixpkgs tarball, 30s connect timeout) while curl-based jobs on the
+          # same runner kept working: egress drops enough SYNs that capped
+          # clients need retries on EVERY fetch, not just the late ones.
+          fetchy() {
+            for attempt in 1 2 3 4; do
+              if out=$("$@"); then printf '%s' "$out"; return 0; fi
+              echo "(attempt $attempt failed: $*; retrying in 30s)" >&2
+              sleep 30
+            done
+            return 1
+          }
+          git="$(fetchy nix build --no-link --print-out-paths "$BOOTSTRAP_NIXPKGS#git")"
           g() { "$git/bin/git" -c safe.directory='*' "$@"; }
           cd "$GITHUB_WORKSPACE"
           g init --quiet
@@ -105,10 +117,18 @@ jobs:
       - name: Set up git, ssh and the nix-secrets deploy key
         run: |
           set -eu
+          fetchy() {
+            for attempt in 1 2 3 4; do
+              if out=$("$@"); then printf '%s' "$out"; return 0; fi
+              echo "(attempt $attempt failed: $*; retrying in 30s)" >&2
+              sleep 30
+            done
+            return 1
+          }
           # ^out: openssh has a separate man output and --print-out-paths lists
           # both, which turned "$openssh/bin/ssh-keyscan" into garbage.
-          openssh="$(nix build --no-link --print-out-paths "$BOOTSTRAP_NIXPKGS#openssh^out")"
-          git="$(nix build --no-link --print-out-paths "$BOOTSTRAP_NIXPKGS#git")"
+          openssh="$(fetchy nix build --no-link --print-out-paths "$BOOTSTRAP_NIXPKGS#openssh^out")"
+          git="$(fetchy nix build --no-link --print-out-paths "$BOOTSTRAP_NIXPKGS#git")"
           printf '%s/bin\n%s/bin\n' "$openssh" "$git" >> "$GITHUB_PATH"
 
           mkdir -p "$HOME/.ssh"
@@ -217,7 +237,7 @@ jobs:
             'accept-flake-config = true' \
             'extra-substituters = https://attic.h4xx.io/homelab?priority=30' \
             'extra-trusted-public-keys = homelab:KFrqDSi76JxQ7V7R6j5PGM+T9Nk/2A/+CLmp5/G76Hg=' \
-            'connect-timeout = 30' \
+            'connect-timeout = 60' \
             'fallback = true' >> /etc/nix/nix.conf
           # Keep the persistent store bounded (it shares the dind PVC).
           used="$(du -sm /nix/store | cut -f1)"
@@ -241,9 +261,17 @@ jobs:
       - name: Fast-forward deploy to the commit that passed
         run: |
           set -eu
+          fetchy() {
+            for attempt in 1 2 3 4; do
+              if out=$("$@"); then printf '%s' "$out"; return 0; fi
+              echo "(attempt $attempt failed: $*; retrying in 30s)" >&2
+              sleep 30
+            done
+            return 1
+          }
           token='${{ secrets.DEPLOY_PUSH_TOKEN }}'
           [ -n "$token" ] || token='${{ secrets.FORGEJO_TOKEN }}'
-          git="$(nix build --no-link --print-out-paths "$BOOTSTRAP_NIXPKGS#git")/bin/git"
+          git="$(fetchy nix build --no-link --print-out-paths "$BOOTSTRAP_NIXPKGS#git")/bin/git"
           "$git" clone --bare --quiet \
             "https://ci:$token@git.h4xx.io/lukasf/nix.git" /tmp/nix.git
           "$git" -C /tmp/nix.git push origin "${{ github.sha }}:refs/heads/deploy"
