@@ -117,6 +117,23 @@ jobs:
           chmod 600 "$HOME/.ssh/id_ed25519"
           "$openssh/bin/ssh-keyscan" -t rsa,ed25519 github.com >> "$HOME/.ssh/known_hosts"
 
+      # Egress from this container degrades mid-job: in runs 963/964 the first
+      # input fetched ~14 min in timed out (3 retries, 30s each, all inside
+      # the broken window) while the dozens fetched in the first minutes
+      # succeeded - and the same URL downloads in <1s from the LAN. Fetch
+      # every flake input up front while the path is good; the host evals
+      # below then read from the store and never touch the network.
+      - name: Prefetch flake inputs
+        run: |
+          set -eu
+          for attempt in 1 2 3; do
+            if nix flake archive --json > /dev/null; then exit 0; fi
+            echo "(prefetch attempt $attempt failed, retrying in 60s)" >&2
+            sleep 60
+          done
+          echo "(prefetch failed 3x)" >&2
+          exit 1
+
       - name: Format check
         run: nix fmt -- --ci .
 
@@ -133,6 +150,18 @@ jobs:
         run: |
           set -eu
           names() { nix eval --raw ".#$1" --apply 'x: builtins.concatStringsSep "\n" (builtins.attrNames x)'; }
+          # Backstop for the degrading egress (see the prefetch step): eval
+          # errors are deterministic, so retrying only ever forgives transient
+          # fetch failures, and fetched inputs persist in the store.
+          ev() {
+            for attempt in 1 2 3; do
+              if nix eval --raw "$1"; then return 0; fi
+              echo "(eval attempt $attempt for $1 failed, retrying in 60s)" >&2
+              sleep 60
+            done
+            echo "(eval failed 3x for $1)" >&2
+            return 1
+          }
           evaluate() {
             outputs=$(names "$1")
             if [ -z "$outputs" ]; then
@@ -141,7 +170,7 @@ jobs:
             fi
             for h in $outputs; do
               echo "::group::$1.$h"
-              nix eval --raw ".#$1.\"$h\".$2.drvPath"
+              ev ".#$1.\"$h\".$2.drvPath"
               echo
               echo "::endgroup::"
             done
