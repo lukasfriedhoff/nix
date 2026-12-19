@@ -36,7 +36,7 @@ same pattern as the mac-app-util pin in `flake.nix`.
 
 ## Models
 
-Four models were kept out of eleven candidates (benchmark below). Presets in
+Four models were kept out of eleven candidates (benchmark below); Qwen4 joined on 2026-12-09. Presets in
 `modules/features/llama-cpp-server/home.nix`, all with a 64k window,
 `fit=on`, `jinja=on` and the vision projector disabled (`mmproj-auto=off`;
 remove that key from `common` to get image input back at ~1 GB of memory).
@@ -46,8 +46,16 @@ remove that key from `common` to get image input back at ~1 GB of memory).
 | `qwen3.6:35b` | Qwen3.6-35B-A3B, thinking off | 20.6 GiB | 92 / 81 | opencode default: fast agent turns (a small coding task in 3-11 s) |
 | `qwen3.6:35b-think` | same file, thinking on | 20.6 GiB | 92 / 81 | hard problems; expect 7-12k reasoning tokens per answer |
 | `qwen3.8:27b` | Qwen3.8-27B, reasoning effort medium, **vision on, 128k window, MTP speculative decoding** | 15.3 GiB + 1.3 GiB draft + 0.9 GiB projector | 30 with MTP (22 without) | strongest raw quality; image input; long documents |
+| `qwen4:35b` | Qwen4-35B-A3B UD-Q4_K_M, thinking on (effort high) | 22.0 GiB on GPU + 10.7 GiB embedding table mmapped on the CPU | 69 at 30k ctx | newest Qwen; needs llama.cpp >= 1.1.1 |
 | `gpt-oss:20b` | gpt-oss-20b MXFP4, reasoning medium | 11.3 GiB | 126 / 98 | quick answers, smallest footprint |
 | `gemma4:26b` | Gemma 4 26B-A4B | 15.8 GiB | 88 / 68 | second opinion from another family |
+
+`qwen4:35b` ships as two shards: shard 2 is an 11.5 GB per-layer embedding
+table that llama.cpp keeps in CPU memory and pages in on demand, so only
+shard 1 counts against the 28 GB Metal budget. It still fills most of the
+36 GB: never run a second llama-server beside it (that is what produced the
+"Compute error" loop on 2026-12-09: a Metal OOM poisons the worker until it
+is restarted).
 
 `--models-max 1` keeps one model resident; selecting another preset swaps it
 (a few seconds from the page cache).
