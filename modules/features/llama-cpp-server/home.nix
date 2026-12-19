@@ -127,6 +127,14 @@ let
         hf-repo = "unsloth/Qwen3.6-35B-A3B-GGUF";
         hf-file = "Qwen3.6-35B-A3B-UD-Q4_K_M.gguf";
       };
+      qwen4 = common // {
+        hf-repo = "unsloth/Qwen4-35B-A3B-GGUF";
+        hf-file = "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf";
+        temp = "1.0";
+        top-p = "0.95";
+        top-k = "20";
+        min-p = "0.0";
+      };
     in
     {
       # Daily driver for opencode: 3B-active MoE, 92 tok/s decode and still 81
@@ -188,14 +196,21 @@ let
       # Max 2026-12-09, nothing else loaded: full 64k window, 30k-token
       # prompt at 1380 tok/s prefill, 69 tok/s decode, no Metal OOM.
       # Thinking is on by default (effort high); sampling per the model card.
-      "qwen4:35b" = common // {
-        hf-repo = "unsloth/Qwen4-35B-A3B-GGUF";
-        hf-file = "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf";
+      "qwen4:35b" = qwen4 // {
         alias = "qwen4:35b,qwen4";
-        temp = "1.0";
-        top-p = "0.95";
-        top-k = "20";
-        min-p = "0.0";
+      };
+
+      # Same weights with the vision projector loaded (image input; the
+      # text-only preset answers "image input is not supported"). The
+      # projector is 0.84 GiB and the text preset leaves under 1 GiB of the
+      # Metal budget at 64k, so the KV cache is stored as q8_0, which halves
+      # its ~5 GiB. EXPERIMENTAL, added 2026-12-19: not yet measured on the
+      # M5 Max; record speed and memory here once it is.
+      "qwen4:35b-vision" = qwen4 // {
+        alias = "qwen4:35b-vision,qwen4-vision";
+        mmproj-auto = "on";
+        cache-type-k = "q8_0";
+        cache-type-v = "q8_0";
       };
 
       # Quick answers: smallest file (11 GiB), 126 tok/s, clean tool calls.
