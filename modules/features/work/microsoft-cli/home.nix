@@ -85,7 +85,9 @@ in
 
   config = lib.mkMerge [
     {
-      programs."microsoft-cli-tools".enable = lib.mkDefault (workSystem && pkgs.stdenv.isDarwin);
+      programs."microsoft-cli-tools".enable = lib.mkDefault (
+        workSystem && pkgs.stdenv.hostPlatform.isDarwin
+      );
     }
     (lib.mkIf cfg.enable {
       home.packages = [

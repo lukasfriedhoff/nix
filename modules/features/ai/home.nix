@@ -115,7 +115,7 @@ in
     [
       # Auto-enable for Linux desktop profiles (profiles.desktop.enable is
       # the single source of truth, defined in profile/core/home.nix)
-      (lib.mkIf (config.profiles.desktop.enable && !pkgs.stdenv.isDarwin) {
+      (lib.mkIf (config.profiles.desktop.enable && !pkgs.stdenv.hostPlatform.isDarwin) {
         ai.enable = lib.mkDefault true;
       })
 

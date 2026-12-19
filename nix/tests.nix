@@ -419,7 +419,7 @@
         icarus-mod-manager = icarusModManagerTest;
         selkies-desktop-image = selkiesDesktopImageTest;
       };
-      linuxChecks = lib.optionalAttrs pkgs.stdenv.isLinux (
+      linuxChecks = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (
         {
           pipewire-stack = pipewireTest;
           nix-gc-roots-cleaner = gcRootsCleanerTest;

@@ -43,9 +43,9 @@ in
 {
   config = lib.mkMerge [
     {
-      programs.aerospace.enable = lib.mkDefault pkgs.stdenv.isDarwin;
+      programs.aerospace.enable = lib.mkDefault pkgs.stdenv.hostPlatform.isDarwin;
     }
-    (lib.mkIf (cfg.enable && pkgs.stdenv.isDarwin) {
+    (lib.mkIf (cfg.enable && pkgs.stdenv.hostPlatform.isDarwin) {
       programs.aerospace.launchd.enable = lib.mkDefault true;
 
       programs.aerospace.settings = lib.mkDefault {

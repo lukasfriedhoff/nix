@@ -6,8 +6,9 @@
   ...
 }:
 let
-  fallbackUser = if pkgs.stdenv.isDarwin then macUser else linuxUser;
-  fallbackHome = if pkgs.stdenv.isDarwin then "/Users/${macUser}" else "/home/${linuxUser}";
+  fallbackUser = if pkgs.stdenv.hostPlatform.isDarwin then macUser else linuxUser;
+  fallbackHome =
+    if pkgs.stdenv.hostPlatform.isDarwin then "/Users/${macUser}" else "/home/${linuxUser}";
 in
 {
   home = {
@@ -64,7 +65,8 @@ in
         python3
       ];
     in
-    basePackages ++ lib.optionals (!pkgs.stdenv.isDarwin) (linuxPackages ++ desktopPackages);
+    basePackages
+    ++ lib.optionals (!pkgs.stdenv.hostPlatform.isDarwin) (linuxPackages ++ desktopPackages);
 
   home.sessionVariables = {
     LANG = "en_US.UTF-8";

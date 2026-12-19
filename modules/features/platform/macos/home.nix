@@ -8,7 +8,7 @@
   # macOS-specific Home Manager configuration.
   # This module is imported on all platforms but only activates on Darwin.
 
-  home.packages = lib.mkIf pkgs.stdenv.isDarwin (
+  home.packages = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin (
     with pkgs;
     [
       # macOS CLI utilities
@@ -39,14 +39,14 @@
   );
 
   # macOS-specific session variables
-  home.sessionVariables = lib.mkIf pkgs.stdenv.isDarwin {
+  home.sessionVariables = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
     # Use GNU coreutils by default (prefixed with 'g')
     # Users can alias specific commands if needed
     HOMEBREW_NO_ANALYTICS = "1";
   };
 
   # macOS-specific shell aliases
-  programs.bash.shellAliases = lib.mkIf pkgs.stdenv.isDarwin {
+  programs.bash.shellAliases = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
     # Clipboard integration
     pbcopy = "pbcopy";
     pbpaste = "pbpaste";
@@ -66,10 +66,10 @@
   };
 
   # AeroSpace tiling window manager
-  programs.aerospace.enable = lib.mkIf pkgs.stdenv.isDarwin (lib.mkDefault true);
+  programs.aerospace.enable = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin (lib.mkDefault true);
 
   # XDG directories on macOS
-  xdg = lib.mkIf pkgs.stdenv.isDarwin {
+  xdg = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
     enable = true;
     # macOS-appropriate XDG paths
     cacheHome = "${config.home.homeDirectory}/Library/Caches";

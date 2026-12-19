@@ -43,13 +43,13 @@ let
 
   # VSCode settings file path (platform-specific)
   settingsPath =
-    if pkgs.stdenv.isDarwin then
+    if pkgs.stdenv.hostPlatform.isDarwin then
       "Library/Application Support/Code/User/settings.json"
     else
       ".config/Code/User/settings.json";
 
   keybindingsPath =
-    if pkgs.stdenv.isDarwin then
+    if pkgs.stdenv.hostPlatform.isDarwin then
       "Library/Application Support/Code/User/keybindings.json"
     else
       ".config/Code/User/keybindings.json";
@@ -102,9 +102,16 @@ in
               ms-python.python
               ms-kubernetes-tools.vscode-kubernetes-tools
               dbaeumer.vscode-eslint
-              github.copilot
-              github.copilot-chat
             ])
+            # Built into VS Code itself on newer releases, where nixpkgs
+            # removed the separate extensions.
+            ++ lib.optionals (lib.versionOlder lib.trivial.release "27.05") (
+              with pkgs.vscode-extensions;
+              [
+                github.copilot
+                github.copilot-chat
+              ]
+            )
             ++ [ mermaidExtension ]
             ++ marketplaceExtensions;
 

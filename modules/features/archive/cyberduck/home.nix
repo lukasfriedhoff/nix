@@ -14,9 +14,9 @@ in
 
   config = lib.mkMerge [
     {
-      programs.cyberduck.enable = lib.mkDefault pkgs.stdenv.isDarwin;
+      programs.cyberduck.enable = lib.mkDefault pkgs.stdenv.hostPlatform.isDarwin;
     }
-    (lib.mkIf (cfg.enable && pkgs.stdenv.isDarwin) {
+    (lib.mkIf (cfg.enable && pkgs.stdenv.hostPlatform.isDarwin) {
       home.packages = with pkgs; [
         cyberduck
       ];

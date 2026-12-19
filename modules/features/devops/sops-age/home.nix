@@ -94,7 +94,7 @@ in
           set -eu
           export SOPS_AGE_KEY_FILE='${ageKeyFile}'
 
-          ${lib.optionalString pkgs.stdenv.isLinux ''
+          ${lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
             # Before login GnuPG can create fallback sockets under ~/.gnupg.
             # Remember only sockets absent before this activation.
             new_agent=
@@ -117,7 +117,7 @@ in
           echo '7357275F6DFB9956E72B5BF9F52D0D35FC8BD0DF:6:' \
             | ${gpgBin} --batch --import-ownertrust >/dev/null 2>&1 || true
 
-          ${lib.optionalString pkgs.stdenv.isLinux ''
+          ${lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
             # Release the fallback keybox lock. Leave all session agents alone.
             if [ ! -d "/run/user/$(id -u)" ]; then
               if [ -S "$new_agent" ]; then

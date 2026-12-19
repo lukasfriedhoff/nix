@@ -33,7 +33,7 @@ in
   config = lib.mkIf cfg.enable {
     assertions = [
       {
-        assertion = !pkgs.stdenv.isDarwin;
+        assertion = !pkgs.stdenv.hostPlatform.isDarwin;
         message = "lukasf.secondBrainBackup uses a systemd user timer and is Linux-only.";
       }
     ];

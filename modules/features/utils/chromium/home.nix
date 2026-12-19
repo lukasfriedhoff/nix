@@ -10,9 +10,9 @@ in
 {
   config = lib.mkMerge [
     {
-      programs.chromium.enable = lib.mkDefault (!pkgs.stdenv.isDarwin);
+      programs.chromium.enable = lib.mkDefault (!pkgs.stdenv.hostPlatform.isDarwin);
     }
-    (lib.mkIf (cfg.enable && !pkgs.stdenv.isDarwin) {
+    (lib.mkIf (cfg.enable && !pkgs.stdenv.hostPlatform.isDarwin) {
       programs.chromium = {
         package = pkgs.chromium;
         # Installed through the ExtensionInstallForcelist policy, so each id

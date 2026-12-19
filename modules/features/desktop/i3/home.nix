@@ -11,7 +11,7 @@
   ...
 }:
 let
-  enabled = (osConfig.desktop.i3.enable or false) && !pkgs.stdenv.isDarwin;
+  enabled = (osConfig.desktop.i3.enable or false) && !pkgs.stdenv.hostPlatform.isDarwin;
   tiling = import ../tiling/def.nix { inherit lib; };
   mod = "Mod4";
   renderKey = tiling.renderKey {

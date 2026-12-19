@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  options,
   pkgs,
   secrets ? { },
   workSystem ? false,
@@ -91,7 +92,7 @@ in
         sshKeyFile = lib.mkDefault config.sops.secrets."srv3-builder-key".path;
         publicHostKey = lib.mkForce nixBuilderProdHostKeyB64;
         connectTimeout = lib.mkDefault 3;
-        maxJobs = lib.mkDefault 2;
+        maxJobs = lib.mkDefault 4;
       };
 
       nix.settings.fallback = lib.mkDefault true;
@@ -187,12 +188,26 @@ in
         resolvconfEnable = lib.mkDefault false;
       };
 
-      services.journald.extraConfig = lib.mkDefault ''
-        SystemMaxUse=100M
-        RuntimeMaxUse=50M
-        RuntimeKeepFree=100M
-        SystemMaxFileSize=10M
-      '';
+      # Newer NixOS releases replaced extraConfig with structured settings.
+      services.journald =
+        if options.services.journald ? settings then
+          {
+            settings.Journal = lib.mapAttrs (_: lib.mkDefault) {
+              SystemMaxUse = "100M";
+              RuntimeMaxUse = "50M";
+              RuntimeKeepFree = "100M";
+              SystemMaxFileSize = "10M";
+            };
+          }
+        else
+          {
+            extraConfig = lib.mkDefault ''
+              SystemMaxUse=100M
+              RuntimeMaxUse=50M
+              RuntimeKeepFree=100M
+              SystemMaxFileSize=10M
+            '';
+          };
 
       environment.systemPackages = with pkgs; [
         smartmontools

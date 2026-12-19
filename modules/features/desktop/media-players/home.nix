@@ -13,7 +13,7 @@
 
 let
   cfg = config.programs.mediaPlayers;
-  inherit (pkgs.stdenv) isDarwin;
+  inherit (pkgs.stdenv.hostPlatform) isDarwin;
 in
 {
   options.programs.mediaPlayers = {
