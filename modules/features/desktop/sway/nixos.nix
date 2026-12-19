@@ -27,6 +27,18 @@ in
         AeroSpace muscle memory exactly.
       '';
     };
+    shell = lib.mkOption {
+      type = lib.types.enum [
+        "waybar"
+        "noctalia"
+      ];
+      default = "waybar";
+      description = ''
+        Desktop shell for the Sway session. "waybar" pairs Waybar with mako,
+        cliphist and swayosd; "noctalia" replaces all four and needs a Home
+        Manager release that has programs.noctalia.
+      '';
+    };
     nvidiaUnsupportedGpu = lib.mkEnableOption "pass --unsupported-gpu on NVIDIA-rendered hosts";
   };
 

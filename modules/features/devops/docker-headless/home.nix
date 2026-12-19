@@ -66,7 +66,7 @@ in
   config = lib.mkIf cfg.enable {
     assertions = [
       {
-        assertion = pkgs.stdenv.isDarwin;
+        assertion = pkgs.stdenv.hostPlatform.isDarwin;
         message = "programs.dockerHeadless is intended for macOS; use Docker or Podman modules on Linux.";
       }
     ];

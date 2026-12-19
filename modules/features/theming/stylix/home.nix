@@ -63,6 +63,8 @@ in
               vscode.enable = true;
               alacritty.enable = true;
               fontconfig.enable = false;
+              # Unused here, and it sets an option Home Manager has renamed.
+              river.enable = false;
             };
             fonts = {
               serif = {
@@ -101,24 +103,27 @@ in
           # targets here (alacritty, vscode, kvantum) need no overlay.
           stylix.overlays.enable = false;
         }
-        (lib.mkIf (pkgs.stdenv.isLinux && config.qt.kvantum.enable && config.qt.kvantum.themes != [ ]) {
-          # Stylix/Kvantum sometimes leaves a legacy symlinked Base16Kvantum dir from
-          # older generations. HM then tries to back up files inside /nix/store and
-          # fails with "Read-only file system". Normalize before link checks.
-          home.activation.fixKvantumBase16Symlink = lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
-            kv_dir="$HOME/.config/Kvantum/Base16Kvantum"
-            if [ -L "$kv_dir" ]; then
-              target="$(readlink -f "$kv_dir" || true)"
-              case "$target" in
-                /nix/store/*) rm -f "$kv_dir" ;;
-              esac
-            fi
-          '';
+        (lib.mkIf
+          (pkgs.stdenv.hostPlatform.isLinux && config.qt.kvantum.enable && config.qt.kvantum.themes != [ ])
+          {
+            # Stylix/Kvantum sometimes leaves a legacy symlinked Base16Kvantum dir from
+            # older generations. HM then tries to back up files inside /nix/store and
+            # fails with "Read-only file system". Normalize before link checks.
+            home.activation.fixKvantumBase16Symlink = lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
+              kv_dir="$HOME/.config/Kvantum/Base16Kvantum"
+              if [ -L "$kv_dir" ]; then
+                target="$(readlink -f "$kv_dir" || true)"
+                case "$target" in
+                  /nix/store/*) rm -f "$kv_dir" ;;
+                esac
+              fi
+            '';
 
-          # Stylix manages the whole Kvantum tree on Linux as xdg.configFile."Kvantum".
-          # Force replacement to avoid HM backup moves into store-backed paths.
-          xdg.configFile."Kvantum".force = true;
-        })
+            # Stylix manages the whole Kvantum tree on Linux as xdg.configFile."Kvantum".
+            # Force replacement to avoid HM backup moves into store-backed paths.
+            xdg.configFile."Kvantum".force = true;
+          }
+        )
       ]
     ))
   ];

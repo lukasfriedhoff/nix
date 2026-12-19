@@ -21,7 +21,7 @@ in
   config = lib.mkIf cfg.enable {
     assertions = [
       {
-        assertion = pkgs.stdenv.isDarwin;
+        assertion = pkgs.stdenv.hostPlatform.isDarwin;
         message = "programs.macmon is only available on macOS (Apple Silicon).";
       }
     ];

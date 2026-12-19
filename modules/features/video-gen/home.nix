@@ -205,7 +205,7 @@ in
   config = lib.mkIf cfg.enable {
     assertions = [
       {
-        assertion = pkgs.stdenv.isDarwin;
+        assertion = pkgs.stdenv.hostPlatform.isDarwin;
         message = "lukasf.videoGen targets macOS; ComfyUI is not packaged for other systems in this flake.";
       }
     ];

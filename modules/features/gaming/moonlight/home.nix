@@ -23,7 +23,7 @@ in
   config = lib.mkIf cfg.enable {
     home.packages = [ cfg.package ];
 
-    xdg.desktopEntries."moonlight" = lib.mkIf (!pkgs.stdenv.isDarwin) {
+    xdg.desktopEntries."moonlight" = lib.mkIf (!pkgs.stdenv.hostPlatform.isDarwin) {
       name = "Moonlight";
       comment = "Stream games from your PC with NVIDIA GameStream or Sunshine";
       exec = "${cfg.package}/bin/moonlight";

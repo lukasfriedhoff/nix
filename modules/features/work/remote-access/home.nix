@@ -19,7 +19,9 @@ in
 
   config = lib.mkMerge [
     {
-      programs."remote-access-tools".enable = lib.mkDefault (workSystem && pkgs.stdenv.isDarwin);
+      programs."remote-access-tools".enable = lib.mkDefault (
+        workSystem && pkgs.stdenv.hostPlatform.isDarwin
+      );
     }
     (lib.mkIf cfg.enable {
       home.packages = [

@@ -120,9 +120,11 @@ in
         if workSystem then "work" else "personal"
       ) hostsProfile;
 
-      home.file.".ssh/config.d/40-chaospott" = lib.mkIf (!workSystem && !pkgs.stdenv.isDarwin) {
-        source = ../../../../resources/ssh/config.d/chaospott;
-      };
+      home.file.".ssh/config.d/40-chaospott" =
+        lib.mkIf (!workSystem && !pkgs.stdenv.hostPlatform.isDarwin)
+          {
+            source = ../../../../resources/ssh/config.d/chaospott;
+          };
     })
   ];
 }

@@ -10,6 +10,15 @@
     # push (srv1 rolls), then drop one host per develop push.
     nixpkgs-hold.url = "github:NixOS/nixpkgs/1f607aa79b6356ed45d3cd3c8079c196e79efa2c";
 
+    # Rolling channel for the hosts built with `mkUnstableDesktopHost`. Home
+    # Manager and Stylix must track the same release as nixpkgs, so they get
+    # matching inputs; every other host stays on the stable set.
+    nixos-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
+    home-manager-unstable.url = "github:nix-community/home-manager/master";
+    home-manager-unstable.inputs.nixpkgs.follows = "nixos-unstable";
+    stylix-unstable.url = "github:nix-community/stylix/master";
+    stylix-unstable.inputs.nixpkgs.follows = "nixos-unstable";
+
     flake-parts.url = "github:hercules-ci/flake-parts";
     treefmt-nix.url = "github:numtide/treefmt-nix";
     treefmt-nix.inputs.nixpkgs.follows = "nixpkgs";
@@ -123,10 +132,10 @@
           packages = {
             inherit (pkgs) velero_1_9_4 bpytop tsuzuri;
           }
-          // lib.optionalAttrs pkgs.stdenv.isDarwin {
+          // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
             inherit (pkgs) macmon;
           }
-          // lib.optionalAttrs pkgs.stdenv.isLinux {
+          // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
             shadow-client-appimage = pkgs.callPackage ./pkgs/shadow-client-appimage { };
             tuxedo-control-center = pkgs.callPackage ./pkgs/tuxedo-control-center { };
             virtual-05-stream-image = pkgs.callPackage ./pkgs/virtual-05-stream-image { };
@@ -181,7 +190,7 @@
                 nixfmt
                 sops
               ])
-              ++ lib.optionals pkgs.stdenv.isLinux (with pkgs; [ sysstat ]);
+              ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux (with pkgs; [ sysstat ]);
           };
 
           devShells.versatelalerting = pkgs.mkShell {
@@ -367,17 +376,15 @@
           ];
 
           # Composed from layers
-          baseDesktopModules =
-            coreModules
-            ++ desktopExtras
-            ++ [
-              (
-                { lib, ... }:
-                {
-                  lukasf.pipewire.enable = lib.mkDefault true;
-                }
-              )
-            ];
+          baseDesktopDefaults = [
+            (
+              { lib, ... }:
+              {
+                lukasf.pipewire.enable = lib.mkDefault true;
+              }
+            )
+          ];
+          baseDesktopModules = coreModules ++ desktopExtras ++ baseDesktopDefaults;
 
           plasmaDesktopModules = baseDesktopModules ++ [
             (
@@ -388,7 +395,7 @@
             )
           ];
 
-          gnomeDesktopModules = baseDesktopModules ++ [
+          gnomeDesktopDefaults = baseDesktopDefaults ++ [
             (
               { lib, ... }:
               {
@@ -397,6 +404,7 @@
               }
             )
           ];
+          gnomeDesktopModules = coreModules ++ desktopExtras ++ gnomeDesktopDefaults;
 
           serverDefaultsModule =
             { lib, ... }:
@@ -433,6 +441,50 @@
             };
 
           mkNixosHost = mkNixosHostWith nixpkgs;
+
+          # GNOME desktop on nixos-unstable. Modules see the unstable inputs
+          # under their usual names, so e.g. the nix registry matches the host.
+          mkUnstableDesktopHost =
+            profile: extraModules:
+            let
+              unstableInputs = inputs // {
+                nixpkgs = inputs.nixos-unstable;
+                home-manager = inputs.home-manager-unstable;
+                stylix = inputs.stylix-unstable;
+              };
+              specialArgs = mkSpecialArgs profile // {
+                inputs = unstableInputs;
+              };
+            in
+            unstableInputs.nixpkgs.lib.nixosSystem {
+              system = linuxSystem;
+              inherit specialArgs;
+              modules =
+                coreModules
+                ++ [
+                  unstableInputs.stylix.nixosModules.stylix
+                  unstableInputs.home-manager.nixosModules.home-manager
+                ]
+                ++ gnomeDesktopDefaults
+                ++ [
+                  (mkDesktopHome profile [ unstableInputs.stylix.homeModules.stylix ])
+                  (
+                    { lib, ... }:
+                    {
+                      home-manager.extraSpecialArgs = lib.mkForce specialArgs;
+                      # Stylix master bumps its release later than Home
+                      # Manager and nixpkgs, so the check always trips here.
+                      stylix.enableReleaseChecks = false;
+                      home-manager.sharedModules = [ { stylix.enableReleaseChecks = false; } ];
+                      # No openldapOverlay: it only skips tests, but every
+                      # dependent (GNOME, flatpak, libvirt, ...) then misses
+                      # cache.nixos.org and compiles locally.
+                      nixpkgs.overlays = commonOverlays ++ [ nixpkgsWorkaroundsOverlay ];
+                    }
+                  )
+                ]
+                ++ extraModules;
+            };
 
           mkHomelabHost =
             host:
@@ -494,15 +546,9 @@
 
             cloud-desktop = mkNixosHost "tux" cloudDesktopModules;
 
-            tux-h4xx-01 = mkNixosHost "tux" (
-              gnomeDesktopModules
-              ++ [
-                ./hosts/personal/tux-h4xx-01/configuration.nix
-                (mkDesktopHome "tux" [
-                  stylix.homeModules.stylix
-                ])
-              ]
-            );
+            tux-h4xx-01 = mkUnstableDesktopHost "tux" [
+              ./hosts/personal/tux-h4xx-01/configuration.nix
+            ];
 
             tab-h4xx-02 = mkNixosHost "tab" (
               gnomeDesktopModules

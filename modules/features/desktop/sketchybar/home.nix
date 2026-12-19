@@ -128,9 +128,9 @@ in
 {
   config = lib.mkMerge [
     {
-      programs.sketchybar.enable = lib.mkDefault pkgs.stdenv.isDarwin;
+      programs.sketchybar.enable = lib.mkDefault pkgs.stdenv.hostPlatform.isDarwin;
     }
-    (lib.mkIf (cfg.enable && pkgs.stdenv.isDarwin) {
+    (lib.mkIf (cfg.enable && pkgs.stdenv.hostPlatform.isDarwin) {
       programs.sketchybar.config = lib.mkDefault sketchybarrc;
 
       # aerospace must be callable from the service (workspace clicks and

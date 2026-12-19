@@ -65,9 +65,9 @@ let
       defaultOpenWebUiUrl;
   resolvedLlamaCppHost = lib.removeSuffix "/v1" (lib.removeSuffix "/" resolvedLlmApiBaseUrl);
 
-  isLinuxDesktop = desktopEnabled && (!pkgs.stdenv.isDarwin);
+  isLinuxDesktop = desktopEnabled && (!pkgs.stdenv.hostPlatform.isDarwin);
   isPersonalWorkstation = profile != null && lib.elem profile personalWorkstationProfiles;
-  isLinuxWorkstation = isPersonalWorkstation && (!pkgs.stdenv.isDarwin);
+  isLinuxWorkstation = isPersonalWorkstation && (!pkgs.stdenv.hostPlatform.isDarwin);
 in
 {
   config = lib.mkMerge [

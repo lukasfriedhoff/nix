@@ -24,7 +24,8 @@ in
       home.packages = [
         aws
         pkgs.stu
-        pkgs.minio-client
+        # nixpkgs dropped minio-client (abandoned upstream).
+        (if lib.versionOlder lib.trivial.release "27.05" then pkgs.minio-client else pkgs.rclone)
       ];
 
       # # Bash completion for `aws`

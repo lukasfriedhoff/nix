@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  options,
   pkgs,
   ...
 }:
@@ -163,6 +164,13 @@ in
         programs.opencode = {
           inherit (cfg) package;
           settings.plugins = pluginEntries;
+        }
+        # OpenCode 2 ignores tui.json, which Stylix still writes, and warns
+        # about it on Home Manager releases that know `cli`. cli.json itself
+        # stays unmanaged: OpenCode rewrites it when settings change, and it
+        # already selects the Stylix theme.
+        // lib.optionalAttrs (options.programs.opencode ? cli) {
+          tui = lib.mkForce { };
         };
       }
 

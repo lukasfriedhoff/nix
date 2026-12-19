@@ -92,7 +92,8 @@ in
 
     environment.systemPackages = with pkgs; [
       mesa-demos # provides glxinfo for quick renderer checks
-      nvtopPackages.intel
+      # Newer nixpkgs ships one nvtop for all GPU families.
+      (pkgs.nvtop or pkgs.nvtopPackages.intel)
       powertop
     ];
 

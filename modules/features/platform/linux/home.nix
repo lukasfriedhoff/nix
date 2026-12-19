@@ -5,7 +5,7 @@
   ...
 }:
 {
-  home.packages = lib.mkIf (!pkgs.stdenv.isDarwin) (
+  home.packages = lib.mkIf (!pkgs.stdenv.hostPlatform.isDarwin) (
     lib.mkAfter (
       with pkgs;
       [
@@ -20,7 +20,7 @@
     )
   );
 
-  xdg.desktopEntries."code" = lib.mkIf (!pkgs.stdenv.isDarwin) {
+  xdg.desktopEntries."code" = lib.mkIf (!pkgs.stdenv.hostPlatform.isDarwin) {
     name = "Visual Studio Code (Intel)";
     exec = "env DRI_PRIME=0 __NV_PRIME_RENDER_OFFLOAD=0 __GLX_VENDOR_LIBRARY_NAME=modesetting code %F";
     icon = "code";
@@ -44,11 +44,11 @@
     comment = "Code editing. Redefined.";
   };
 
-  home.sessionVariables = lib.mkIf (!pkgs.stdenv.isDarwin) {
+  home.sessionVariables = lib.mkIf (!pkgs.stdenv.hostPlatform.isDarwin) {
     SSH_AUTH_SOCK = "$XDG_RUNTIME_DIR/ssh-agent.socket";
   };
 
-  systemd.user.services."openssh-agent" = lib.mkIf (!pkgs.stdenv.isDarwin) {
+  systemd.user.services."openssh-agent" = lib.mkIf (!pkgs.stdenv.hostPlatform.isDarwin) {
     Unit = {
       Description = "User OpenSSH agent (overrides gcr)";
       PartOf = [ "default.target" ];
@@ -64,7 +64,7 @@
   };
 
   # Ensure user systemd dirs are executable so Home Manager can place wants symlinks
-  home.activation.fixSystemdUserDirs = lib.mkIf (!pkgs.stdenv.isDarwin) (
+  home.activation.fixSystemdUserDirs = lib.mkIf (!pkgs.stdenv.hostPlatform.isDarwin) (
     lib.hm.dag.entryAfter [ "writeBoundary" ] ''
       mkdir -p "${config.xdg.configHome}/systemd/user/default.target.wants"
       chmod 755 "${config.xdg.configHome}/systemd"

@@ -1,7 +1,9 @@
 {
   config,
   lib,
+  options,
   pkgs,
+  utils,
   ...
 }:
 
@@ -20,6 +22,24 @@ let
   defaultLlamaCppBaseUrl = "http://${listenHostForLocalClients}:${toString cfg.port}/v1";
   resolvedLlamaCppBaseUrl =
     if cfg.ui.llamaCppBaseUrl != null then cfg.ui.llamaCppBaseUrl else defaultLlamaCppBaseUrl;
+
+  # Newer NixOS releases replaced modelsDir/modelsPreset/extraFlags with `settings`.
+  hasLlamaSettings = options.services.llama-cpp ? settings;
+  llamaArgs = [
+    "--host"
+    cfg.host
+    "--port"
+    (toString cfg.port)
+  ]
+  ++ lib.optionals (cfg.modelsDir != null) [
+    "--models-dir"
+    cfg.modelsDir
+  ]
+  ++ lib.optionals (cfg.modelsPreset != null) [
+    "--models-preset"
+    (pkgs.writeText "llama-models.ini" (lib.generators.toINI { } cfg.modelsPreset))
+  ]
+  ++ cfg.extraFlags;
 
   defaultModelsPreset = {
     "qwen3-coder:30b" = {
@@ -168,15 +188,22 @@ in
     services.llama-cpp = {
       enable = true;
       package = llamaPackage;
-      inherit (cfg)
-        host
-        port
-        modelsDir
-        modelsPreset
-        extraFlags
-        openFirewall
-        ;
-    };
+      inherit (cfg) openFirewall;
+    }
+    // (
+      if hasLlamaSettings then
+        { settings = { inherit (cfg) host port; }; }
+      else
+        {
+          inherit (cfg)
+            host
+            port
+            modelsDir
+            modelsPreset
+            extraFlags
+            ;
+        }
+    );
 
     lukasf.openWebui = lib.mkIf cfg.ui.enable {
       enable = true;
@@ -196,8 +223,14 @@ in
       backendClaims = [ "lukasf.llamaCpp" ];
     };
 
-    systemd.services.llama-cpp = lib.mkIf (!cfg.autoStart) {
-      wantedBy = lib.mkForce [ ];
-    };
+    systemd.services.llama-cpp = lib.mkMerge [
+      (lib.mkIf (!cfg.autoStart) {
+        wantedBy = lib.mkForce [ ];
+      })
+      # extraFlags is a raw argument list, which `settings` cannot express.
+      (lib.mkIf hasLlamaSettings {
+        serviceConfig.ExecStart = lib.mkForce "${lib.getExe' llamaPackage "llama-server"} ${utils.escapeSystemdExecArgs llamaArgs}";
+      })
+    ];
   };
 }
