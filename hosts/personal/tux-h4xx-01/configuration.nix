@@ -118,6 +118,7 @@
   lukasf.tuxedoControlCenter.enable = true;
   lukasf.shadowTech.enable = true;
   lukasf.kvm.enable = true;
+  lukasf.huggingface.enable = true;
 
   virtualisation = {
     docker.enable = true;
