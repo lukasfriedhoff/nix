@@ -143,6 +143,14 @@ buildNpmPackage rec {
         install -d $out/opt/tuxedo-control-center/resources/dist
         cp -R dist/tuxedo-control-center $out/opt/tuxedo-control-center/resources/dist/
 
+        # The app expects data/dist-data to be a directory (tray icon, udev
+        # rule). Upstream's copy steps leave the udev rule as a plain file of
+        # that name instead, so the tray icon is blank; rebuild the layout.
+        data=$out/opt/tuxedo-control-center/resources/dist/tuxedo-control-center/data
+        rm -rf "$data/dist-data"
+        cp -r src/dist-data "$data/dist-data"
+        cp src/udev/99-webcam.rules "$data/dist-data/"
+
         npm prune --omit=dev --no-save
         find node_modules -xtype l -delete
         cp -R node_modules $out/opt/tuxedo-control-center/resources/dist/tuxedo-control-center/
