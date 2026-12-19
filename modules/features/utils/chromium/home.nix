@@ -34,6 +34,11 @@ in
             id = "fihnjjcciajhdojfnbdddfaoknhalnja";
             updateUrl = "https://clients2.google.com/service/update2/crx";
           }
+          {
+            # Claude in Chrome — lets a Claude session drive the browser.
+            id = "fcoeoabgfenejglbffodgkkbkcdhcgfn";
+            updateUrl = "https://clients2.google.com/service/update2/crx";
+          }
         ];
       };
     })
