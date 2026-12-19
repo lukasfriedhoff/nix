@@ -327,4 +327,17 @@
       ProxyCommand = "ssh -W 10.43.4.217:2222 srv9";
     };
   }
+  # Work MacBook on the same LAN. Its address is a DHCP lease and tux's
+  # resolver only returns the link-local IPv6 for the .local name, so the
+  # current IPv4 is looked up through Avahi at connect time; no address in git.
+  {
+    match = "work-mbp-01";
+    alias = "mac";
+    user = "lukasfriedhoff";
+    identityFile = "~/.ssh/id_ed25519";
+    extraOptions = {
+      HostKeyAlias = "work-mbp-01";
+      ProxyCommand = "sh -c 'exec nc $(avahi-resolve -4 -n work-mbp-01.local | cut -f2) %p'";
+    };
+  }
 ]
