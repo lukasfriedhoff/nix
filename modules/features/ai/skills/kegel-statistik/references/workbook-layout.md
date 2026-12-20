@@ -20,7 +20,7 @@ before the 2026-10-30 entries). Photos of book pages and Zettel arrive in
   every later header is a real date — parse both.
 - Row 4 and every block's name row: `Anzahl Strafen ` (trailing space!) /
   `Strafen Preis €`.
-- Player blocks of 19 rows: name row, 17 penalty rows in price-list order
+- Player blocks of 20 rows: name row, 18 penalty rows in price-list order
   (`=A5`… labels, `=B5`… prices), `Summe Strafen:` with `=SUM(price rows)`.
   Price cells are `=<count>*$B<row>` (older columns reference `$B$5`-style
   master rows; both resolve identically).
@@ -37,7 +37,10 @@ spaces in the label), 3 Vergessen (Pin) 5 €, 4 Schimpfwörter 0,50 €,
 5 Unachtsamkeit 0,50 €, 6 Leine berührt 0,50 €, 7 Handy Nutzung 0,50 €,
 8 Kugel aus der Bahn 2 €, 9 Taxipauschale 5 €, 10 5 er Spiel 5 €,
 11 Auf die Bahn kotzen 20 €, 12 Rinne 1EUR 1 €, 13 Rinne 50ct 0,50 €,
-14 Strafen Pauschale 10 €, 15 König −5 €, 16 Pudel 5 €.
+14 Strafen Pauschale 10 €, 15 König −5 €, 16 Pudel 5 €, 17 Spezialspiel
+(Betrag in €) 1 € — the count cell holds the euro amount.
+Column C of the price sheet holds the prices since the JHV on 30.10.2026
+(Unachtsamkeit/Leine 1 €, Handy 2 €, Kugel 5 €); evenings after it reference C.
 
 ## Conventions (verified over every evening since 15.08.2025)
 
@@ -52,7 +55,8 @@ spaces in the label), 3 Vergessen (Pin) 5 €, 4 Schimpfwörter 0,50 €,
   dates may already have empty column pairs (e.g. 19.06. and 17.07.2026).
 - Nicknames in the book/Zettel: Fochi = Focki, Luchy = Lucky, Schenho =
   Schenko, Schlauti = Schloti, Lukas = Lukas Fr., Robin = Robin P.,
-  Schmelli = Schmelzer. `Marius` joined 11.09.2026.
+  Schmelli = Schmelzer. "Marius" = Marius Pohler = block `Pohler`; his brother is `Robin P.`,
+  and `Schenko` is Robin Czeschik. Never add a `Marius` block.
 - Notes for an evening go into the merged Notizen cell of its pair; cell
   comments carry per-entry assumptions (author `Übertrag …`).
 
@@ -77,9 +81,12 @@ Game scores and drinks are not tracked in the workbook (put them in Notizen).
   down; cell comments say so). Its 10-ct amounts (0,20–0,50 €, 2,90 € total,
   presumably Rinnen at the old 10 ct rate) cannot be expressed with the
   current price list and live only in the Notizen cell.
-- 2026-10-30: book note "Marius 20 Euro" booked as Vergessen (Kutte, Pudel
-  oder Buch) for Marius on 11.09.2026 — assumption, flagged.
-- 2026-10-30: Marius absent on 09.10.2026 got the Pauschale per convention —
-  whether new players pay it is unconfirmed (flagged).
+- 2026-12-19: the `Marius` block from 2026-10-30 was a duplicate of `Pohler`
+  and was removed.
+- Every evening gets a König (best placement) and a Pudel (last placement).
+  The König brings the Kutte to the next evening, the Pudel the Pudel
+  (otherwise 20 €). A guest's penalties are paid by whoever brought them.
+- Rinnen are on a separate list photo. A lone stroke above the thick line is
+  the Pin row.
 - Taxipauschale: the printed book says 3 €, the 2025/26 price list 5 €; the
   sheet's price list wins.

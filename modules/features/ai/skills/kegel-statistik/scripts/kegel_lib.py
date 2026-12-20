@@ -3,8 +3,8 @@
 Layout (sheet 'Lukas - Statistik ab 15.08.2025'):
   row 3   : evening date per column pair (merged over the pair; D3 may be TEXT 'dd.mm.yyyy')
   row 4   : 'Anzahl Strafen ' / 'Strafen Preis €' headers (repeated in every block's name row)
-  blocks  : one per player, 19 rows: name row, 17 penalty rows (same order as the
-            price sheet A2..A18), 'Summe Strafen:' row
+  blocks  : one per player, 20 rows: name row, 18 penalty rows (same order as the
+            price sheet A2..A19), 'Summe Strafen:' row
   'Summe Kegeln:' row, then merged Notizen cells (one per pair) below it
   columns : pairs (count, price) starting at D/E; price = count * $B<row>
 
@@ -31,7 +31,7 @@ DEFAULT_WORKBOOK = Path.home() / "Nextcloud/Documents/kcdkkn/kasse/KC DKKN Stati
 DEFAULT_SHEET = "Lukas - Statistik ab 15.08.2025"
 DEFAULT_PRICE_SHEET = "Lukas - Strafen ab 15.08.2025"
 PAUSCHALE = "Strafen Pauschale"
-N_PEN = 17
+N_PEN = 18
 BLOCK_ROWS = N_PEN + 2  # name row + penalties + Summe Strafen
 
 # Nicknames as they appear in the book / on Zettel -> sheet block names.
@@ -40,6 +40,7 @@ PLAYER_ALIASES = {
     "luchy": "Lucky", "lucky": "Lucky",
     "schenho": "Schenko", "schenko": "Schenko", "schneko": "Schenko",
     "schlauti": "Schloti", "schloti": "Schloti",
+    "marius": "Pohler", "marius pohler": "Pohler", "elias": "Schloti",
     "lukas": "Lukas Fr.", "lukas fr.": "Lukas Fr.", "lukas fr": "Lukas Fr.",
     "robin": "Robin P.", "robin p.": "Robin P.", "robin p": "Robin P.",
     "schmelli": "Schmelzer", "schmelzer": "Schmelzer",

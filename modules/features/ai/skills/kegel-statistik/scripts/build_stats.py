@@ -36,7 +36,7 @@ CENTER_WRAP = Alignment(wrap_text=True, vertical="center", horizontal="center")
 
 # stats column per penalty index (index into the price list); R = Rinnen gesamt
 CAT_COLS = {4: "K", 5: "L", 6: "M", 7: "N", 8: "O", 12: "P", 13: "Q", 3: "S", 2: "T", 1: "U", 0: "V",
-            9: "W", 10: "X", 11: "Y", 15: "Z", 16: "AA"}
+            9: "W", 10: "X", 11: "Y", 15: "Z", 16: "AA", 17: "AD"}
 
 
 def main():
@@ -248,7 +248,7 @@ def main():
 
     widths = {"A": 34, "B": 13, "C": 11, "D": 11, "E": 12, "F": 13, "G": 14, "H": 14, "I": 14, "J": 13, "K": 12, "L": 12,
               "M": 12, "N": 12, "O": 12, "P": 10, "Q": 10, "R": 10, "S": 11, "T": 11, "U": 14, "V": 11, "W": 11, "X": 10,
-              "Y": 11, "Z": 9, "AA": 9, "AB": 11, "AC": 11}
+              "Y": 11, "Z": 9, "AA": 9, "AB": 11, "AC": 11, "AD": 14}
     for c, w in widths.items():
         ws.column_dimensions[c].width = w
     ws.freeze_panes = "B1"
