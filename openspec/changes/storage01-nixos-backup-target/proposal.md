@@ -48,6 +48,23 @@ CVE-2026-41145). The version on storage01 is older and equally affected.
    every step.
 4. Backups keep running throughout, or a gap is explicit, bounded and agreed.
 
+## Decisions (owner, 2026-12-22)
+
+1. Object store: **single-node Garage**.
+2. `docker-host` restic repo (2.67 TB): **delete**. Approved; execution in
+   progress outside this change (content check first, then deletion).
+3. Longhorn history: **fresh chains** (M3), no in-place copy.
+4. Boot disk: **no new SSD**. The existing 240 GB Kingston SA400 is wiped and
+   reinstalled in place; the Arch install does not survive as a physical
+   rollback disk. Rollback comes only from the verified SSD image (step 0b,
+   now mandatory).
+5. Before the Longhorn move: stop backing up `jellyfin-transcode-cache`,
+   `hydra-nix-store`, `nix-remote-builder-nix-store` and lower the Longhorn
+   `retain` 14 → 7. Done now in flux-apps, ahead of the migration.
+
+Still open (drafted defaults stand): watchdog reboot, network addressing
+(design.md §5).
+
 Non-goals: offsite replication (enabled by this design, separate change);
 making storage01 a k3s node; changing the clients' backup schedules or
 retention except where the migration needs it.
@@ -80,9 +97,9 @@ retention except where the migration needs it.
   static scrape `storage01_host` and the `storage01-backup-host` / SMART
   alerts keep working with no change. `smartd` runs weekly short self-tests.
 
-### Part B — the object store (ONE decision, see design.md §1)
+### Part B — the object store (decided 2026-12-22, see design.md §1)
 
-Recommended: **single-node Garage** (`homelab.backupTarget`, new reusable
+Chosen: **single-node Garage** (`homelab.backupTarget`, new reusable
 module in `modules/features/homelab/backup-target/`), data on the array,
 metadata on the SSD, `replication_factor = 1`, `metadata_fsync` and
 `data_fsync` on, daily metadata snapshots, `s3_region = us-east-1` so the
@@ -94,14 +111,17 @@ chosen; only `homelab.backupTarget` would be swapped.
 
 ### Part C — the migration (design.md §2)
 
-Recommended path:
+Chosen path (M1 then M3):
 
-0. **Before touching the box:** extract the array LUKS key and the MinIO env
-   file into nix-secrets, image the Arch SSD onto the array, and decide the
-   fate of the 2.67 TB `docker-host` restic repo (deleting it is what makes
-   room for everything else).
+0. **Before the wipe:** extract the array LUKS key and the MinIO env file
+   into nix-secrets; image the Arch SSD onto the array **and verify the image**
+   (checksum against the device + read-only loop-mount test, design.md §2
+   step 0b) — a hard gate, because the SSD is reused and the image is the only
+   way back; delete the 2.67 TB `docker-host` restic repo (decided; this is
+   what makes room for the fresh chains).
 1. **Host swap, data untouched (the one on-site visit):** pull the failed
-   SSHD, boot the NixOS installer, install onto the SSD only, then serve the
+   SSHD, boot the NixOS installer, install onto the existing SSD (wiping
+   Arch), array untouched, then serve the
    **old MinIO data set unchanged** from NixOS (`legacy-minio.nix`, same
    endpoint, same credentials from the env file on the array). Clients notice a
    reboot, nothing else.
@@ -152,8 +172,23 @@ documented fallback if the fresh chain proves too slow.
   (and verified to open the array) before the Arch SSD is wiped.
 - **Remote box.** If the installer or the first NixOS boot does not come up on
   the network, someone has to be there. Hence: the install is the single
-  planned on-site visit, the Arch SSD image allows going back, and a cheap
-  network KVM (the GL.iNet Comet pattern) is recommended for the window.
+  planned on-site visit and a cheap network KVM (the GL.iNet Comet pattern)
+  is recommended for the window.
+- **No spare SSD (decision 4): rollback = restore the image.** The Arch SSD
+  is wiped by disko, so going back means booting an installer, assembling and
+  opening the array, and writing the verified image back onto the SSD
+  (~240 GB sequential, roughly an hour), i.e. console access (KVM or another
+  visit), several hours of backup downtime, and an Arch state frozen at image
+  time. Without a verified image there is no rollback at all — hence the gate.
+- **Garage metadata on the DRAM-less SA400** (this was the main argument for a
+  new SSD, now declined). LMDB on a DRAM-less, aging consumer SSD is the
+  likeliest place for a torn write or a dead disk. Mitigated by
+  `metadata_fsync = true` (module option `metadataFsync`, default on) and
+  `metadata_auto_snapshot_interval = "24h"` (`metadataSnapshotInterval`),
+  plus `smartd` + the smartctl exporter watching the SSD. Gap: the snapshots
+  live on the same SSD, so they cover corruption, not SSD death; copying them
+  to the array is a Phase 5 task. Losing the SSD without a copy makes the
+  Garage data on the array unreadable (it cannot be rebuilt from blocks).
 - **Every reboot needs a remote unlock** (LUKS root, repo standard). A crash
   at night means backups are down until someone runs `unlock.sh`. Accepted
   trade-off, see design.md §4 (Tang/Clevis is the alternative).

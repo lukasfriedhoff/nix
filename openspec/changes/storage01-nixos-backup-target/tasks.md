@@ -6,14 +6,19 @@
 - [x] `storage01` in `homelabHosts` (`flake.nix`), evaluates without storage01 secrets
 - [x] `unlock-storage01` SSH entry
 - [x] `nix fmt`; eval of the host; eval + unit build with everything forced on; local Garage run with the generated config (boto3 + barman-cloud WAL round trip)
-- [ ] Owner decisions from design.md §5
+- [x] Owner decisions 1-5 from design.md §5 (2026-12-22: Garage, delete `docker-host`, fresh chains, no new SSD, junk exclusions + retain 7 now)
+- [ ] Remaining open: watchdog, network addressing (draft defaults stand)
+- [ ] `docker-host` restic repo deleted (approved; in progress outside this change, content check first)
+- [x] Longhorn junk exclusions + `retain` 14 → 7 in flux-apps (decision 5)
 
 ## Phase 1: Read the box (no writes to the array)
 - [ ] Get a shell (fix sshd or console at the visit)
 - [ ] Record: `mdadm --detail --scan`, `blkid` (md + LUKS UUID), `/etc/crypttab` + where the array key lives, `docker inspect` MinIO image version, NIC↔VLAN↔MAC, BIOS boot mode, `ls -l /dev/disk/by-id`
 - [ ] Copy `/mnt/backup/minio/minio.env` and the array key into nix-secrets (never print them)
 - [ ] Verify the stored key: `cryptsetup open --test-passphrase` against the header
-- [ ] Image the Arch SSD to `/mnt/backup/arch-ssd-<date>.img.zst`
+- [ ] **Mandatory (no spare SSD):** image the Arch SSD, not mounted rw, to `/mnt/backup/arch-ssd-<date>.img.zst` + `sfdisk -d` dump
+- [ ] Verify the image (design.md §2 "Image verification"): device sha256 == decompressed sha256, `zstd -t`, read-only loop-mount of ESP + root, hash stored
+- [ ] Copy the image + hash off the box (tux or NAS)
 
 ## Phase 2: nix-secrets (private repo; NOT done by this change)
 - [ ] Per-host age key `secrets/profiles/personal/servers/storage01/` + recipient in `.sops.yaml`; update `docs/analysis/secrets_map.md`
@@ -31,7 +36,7 @@
 
 ## Phase 4: Install (the on-site visit)
 - [ ] Remove the failed SSHD (serial in docs/hardware/cluster-disk-inventory.md)
-- [ ] Optional new SSD; keep the old one as rollback
+- [ ] Gate: image verification recorded as passed (no spare SSD; disko wipes Arch)
 - [ ] Boot installer; network KVM if available
 - [ ] Remote: `probe-installer.sh`, then `deploy-from-iso.sh storage01 <ip> --luks-secret …` (disko = SSD only — re-check disko.nix against `lsblk` right before)
 - [ ] `unlock.sh storage01`; check `backup-target-volume`, `legacy-minio`, exporters, comin
@@ -44,7 +49,9 @@
 - [ ] Canary CNPG cluster → Garage; test restore into a scratch cluster
 - [ ] Remaining CNPG clusters (new `destinationPath`), each with a backup completed
 - [ ] Longhorn BackupTarget `garage`; canary volume + test restore; then volumes in batches via `spec.backupTargetName`
-- [ ] Exclude junk volumes and lower `retain` before the bulk move
+- [ ] Copy the newest Garage metadata snapshot from the SSD to the array daily (SSD death would otherwise lose metadata and snapshots together)
+- [ ] SMART wear/reallocation alert for the SA400 (it holds Garage metadata)
+- [ ] Re-check before the bulk move that the junk volumes are still excluded and `retain` is 7
 
 ## Phase 6: Drain and retire MinIO
 - [ ] Delete old buckets once superseded (after a verified restore from the new one)
