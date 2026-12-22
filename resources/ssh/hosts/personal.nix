@@ -6,6 +6,16 @@
     identityFile = "~/.ssh/personal/storage01";
   }
   {
+    # initrd LUKS unlock once storage01 runs NixOS
+    # (scripts/homelab/unlock.sh storage01); mgmt VLAN address.
+    match = "unlock-storage01";
+    alias = "unlock-storage01";
+    hostName = "10.1.30.15";
+    port = 2222;
+    user = "root";
+    identityFile = "~/.ssh/personal/storage01";
+  }
+  {
     match = "docker-host";
     alias = "docker-host";
     user = "root";

@@ -59,6 +59,7 @@ to this repo).
 | srv3 | Server | Homelab | Personal homelab node |
 | srv8 | Server | Homelab | Production Kubernetes node |
 | srv9 | Server | Homelab | Production Kubernetes node |
+| storage01 | Server | Homelab | Backup target (Garage S3), not a k3s node; draft, not installed yet |
 | srv5-k3s-stg1 | Server | Homelab | Staging cluster node 1 |
 | srv6-k3s-stg2 | Server | Homelab | Staging cluster node 2 |
 | srv7-k3s-stg3 | Server | Homelab | Staging cluster node 3 |

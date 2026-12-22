@@ -316,6 +316,9 @@
             "srv7-k3s-stg3"
             "srv8"
             "srv9"
+            # Backup target (kiosk site), plain NixOS, not a k3s node. Draft:
+            # openspec/changes/storage01-nixos-backup-target.
+            "storage01"
             "testingrke2-01"
             "testingrke2-02"
             "testingrke2-03"
