@@ -57,7 +57,12 @@
     nix-secrets.url = "git+ssh://git@github.com/lukasfriedhoff/nix-secrets?ref=main&shallow=1";
     nix-secrets.flake = false;
 
-    comin.url = "github:nlewo/comin";
+    # Pinned to release tags: the default branch carries unreleased work, and
+    # a plain `nix flake update` pulled it onto every server's deploy agent.
+    # The release after v0.15.0 is breaking: the module stops providing its
+    # package, so add `nixpkgs.overlays = [ comin.overlays.default ]` next to
+    # comin.nixosModules.comin when bumping this tag.
+    comin.url = "github:nlewo/comin/v0.15.0";
     comin.inputs.nixpkgs.follows = "nixpkgs";
 
     nixos-facter-modules.url = "github:nix-community/nixos-facter-modules";
