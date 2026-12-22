@@ -11,6 +11,27 @@ in
 {
   options.hardwareProfiles.tuxedo.infinitybookPro16Gen8 = {
     enable = lib.mkEnableOption "TUXEDO InfinityBook Pro 16 Gen8 hardware profile";
+
+    # The dGPU intermittently drops off the PCIe bus (Xid 79 -> Xid 154) under
+    # sustained load with Dynamic Boost on, with no PCIe/GSP warning first.
+    # Capping the core clock below the top boost bins is the only workaround
+    # with positive reports on RTX 40 laptops that keeps Dynamic Boost on
+    # (forums.developer.nvidia.com/t/383449, bbs.archlinux.org/viewtopic.php?id=313284).
+    gpuClockLock = {
+      enable = lib.mkEnableOption "locking the dGPU core clock range to avoid Xid 79 drops" // {
+        default = true;
+      };
+      minMHz = lib.mkOption {
+        type = lib.types.ints.positive;
+        default = 210;
+        description = "Lower bound of the locked core clock range (keeps idle clocks).";
+      };
+      maxMHz = lib.mkOption {
+        type = lib.types.ints.positive;
+        default = 2400;
+        description = "Upper bound of the locked core clock range (top boost bin is 3105 MHz).";
+      };
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -98,5 +119,26 @@ in
     ];
 
     programs.gamemode.enable = true;
+
+    # nvidia-smi clock locks do not survive a reboot or a suspend cycle.
+    systemd.services.nvidia-gpu-clock-lock = lib.mkIf cfg.gpuClockLock.enable {
+      description = "Lock NVIDIA dGPU core clock range (Xid 79 workaround)";
+      wantedBy = [
+        "multi-user.target"
+        "post-resume.target"
+      ];
+      after = [
+        "systemd-modules-load.service"
+        "post-resume.target"
+      ];
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${lib.getExe' config.hardware.nvidia.package.bin "nvidia-smi"} --lock-gpu-clocks=${toString cfg.gpuClockLock.minMHz},${toString cfg.gpuClockLock.maxMHz}";
+        Restart = "on-failure";
+        RestartSec = 5;
+      };
+      startLimitIntervalSec = 120;
+      startLimitBurst = 10;
+    };
   };
 }

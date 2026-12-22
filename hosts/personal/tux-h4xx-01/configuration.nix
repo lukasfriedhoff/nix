@@ -29,6 +29,10 @@
 
   hardwareProfiles.tuxedo.infinitybookPro16Gen8.enable = true;
 
+  # Keep enough journal to see the run-up to a GPU drop (the 100M fleet default
+  # rotated the 2026-12-18 Xid 79 crashes away within four days).
+  services.journald.settings.Journal.SystemMaxUse = "2G";
+
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
   boot.supportedFilesystems = [ "ntfs" ];
