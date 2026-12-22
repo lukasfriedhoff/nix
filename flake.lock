@@ -191,6 +191,7 @@
       },
       "original": {
         "owner": "nlewo",
+        "ref": "v0.15.0",
         "repo": "comin",
         "type": "github"
       }
