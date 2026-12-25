@@ -5,11 +5,13 @@
   ...
 }:
 
-# The work MacBook serves llama.cpp on its loopback only. This keeps a local
-# forward to it open from the desktop side, so clients here keep using
-# 127.0.0.1 wherever the desktop is: on the Mac's LAN or on the road over the
-# VPN. The Mac-initiated reverse tunnel it replaces needed the desktop's
-# current address and died whenever the desktop left the LAN.
+# The work MacBook serves llama.cpp on its loopback only. This opens a local
+# forward to it from the desktop side, so clients here keep using 127.0.0.1
+# wherever the desktop is: on the Mac's LAN or on the road over the VPN.
+# It runs on demand (llama-mac-up / llama-mac-down) and is the alternative
+# to the Mac-initiated reverse tunnel (llama-share-tux on the Mac), which
+# needs the desktop's current address and only works on the same LAN. Both
+# end on the same local port, so only one of them can be up at a time.
 let
   cfg = config.lukasf.llamaMacTunnel;
 in
@@ -18,6 +20,8 @@ in
     enable = lib.mkEnableOption "an SSH forward to the llama.cpp server on the work MacBook";
 
     package = lib.mkPackageOption pkgs "openssh" { };
+
+    autoStart = lib.mkEnableOption "starting the forward at login instead of on demand";
 
     sshHost = lib.mkOption {
       type = lib.types.str;
@@ -48,6 +52,16 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    home.packages = [
+      (pkgs.writeShellScriptBin "llama-mac-up" ''
+        systemctl --user start llama-mac-tunnel.service
+        systemctl --user --no-pager --lines=0 status llama-mac-tunnel.service
+      '')
+      (pkgs.writeShellScriptBin "llama-mac-down" ''
+        exec systemctl --user stop llama-mac-tunnel.service
+      '')
+    ];
+
     systemd.user.services.llama-mac-tunnel = {
       Unit.Description = "SSH forward to llama.cpp on ${cfg.sshHost}";
       Service = {
@@ -97,7 +111,7 @@ in
         Restart = "always";
         RestartSec = 10;
       };
-      Install.WantedBy = [ "default.target" ];
+      Install = lib.mkIf cfg.autoStart { WantedBy = [ "default.target" ]; };
     };
   };
 }

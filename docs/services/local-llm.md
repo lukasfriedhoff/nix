@@ -111,25 +111,42 @@ Select models with `/models`; the same five entries exist on tux under the
 
 ## Sharing the Mac's server with tux
 
-The Mac serves; tux consumes through an SSH forward that tux keeps open:
+The Mac serves; tux consumes through an SSH tunnel that either side can open.
+Both end on tux's `localhost:11434`, so use one at a time.
+
+From tux, on demand (works at home and over the VPN):
 
 ```bash
-llama-start                                   # on the Mac: load the server
-systemctl --user status llama-mac-tunnel      # on tux: the forward
+llama-start        # on the Mac: load the server
+llama-mac-up       # on tux: open the forward
+llama-mac-down     # on tux: close it
 ```
 
-`lukasf.llamaMacTunnel` (modules/features/llama-mac-tunnel/home.nix) runs
-`ssh -N -L 127.0.0.1:11434:127.0.0.1:11434 work-mbp-01` as a user service
-and restarts it after WiFi drops, VPN reconnects or a restart of the Mac.
-tux opens the connection, so it works wherever tux is: on the Mac's LAN the
-`work-mbp-01` host entry looks the Mac's DHCP lease up through Avahi, and
-away from it (over the VPN, where mDNS answers nothing) it falls back to the
-`HostName` in nix-secrets `ssh/hostnames-private.conf`. Update that entry if
-the Mac's lease changes.
+`lukasf.llamaMacTunnel` (modules/features/llama-mac-tunnel/home.nix) defines
+the user service `llama-mac-tunnel`: `ssh -N -L 127.0.0.1:11434:127.0.0.1:11434
+work-mbp-01`. It is not started at login (`autoStart` is off); once up it
+restarts itself after WiFi drops or VPN reconnects until `llama-mac-down`.
+On the Mac's LAN the `work-mbp-01` host entry looks the Mac's DHCP lease up
+through Avahi; away from it, where mDNS answers nothing, it falls back to
+the `HostName` in nix-secrets `ssh/hostnames-private.conf`. Update that
+entry if the Mac's lease changes.
 
-Until 2026-12-25 the Mac opened a reverse tunnel instead (`llama-share-tux`).
-That needed tux's current address and died whenever tux left the LAN.
-ComfyUI still uses that direction (`video-share-tux`, docs/services/video-gen.md).
+From the Mac (same LAN only):
+
+```bash
+llama-start                     # load the server locally
+llama-share-tux                 # tunnel to tux-h4xx-01.local (mDNS default)
+llama-share-tux 192.168.1.23    # or pass tux's current address explicitly
+```
+
+The function runs in the foreground and retries until ctrl+c: tux is on
+WiFi and drops off the LAN for seconds at a time ("No route to host"), and
+an established tunnel reconnects when keepalives detect a dead link. tux's
+sshd reaps the stale session within a minute (`ClientAliveInterval`), so
+the remote port is free again for the reconnect. The `tux` work alias
+supplies user and the dedicated tunnel key (`~/.ssh/work/tunnel-tux`,
+trusted on tux through `users.users.lukasf.openssh.authorizedKeys.keyFiles`).
+A password prompt means tux's sshd rejected the key.
 
 On tux, opencode then offers `llama-tunnel/...` ("llama.cpp via work-mbp-01")
 at `localhost:11434`.
