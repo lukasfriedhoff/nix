@@ -108,9 +108,10 @@ in
       hfTokenFile = config.sops.secrets.hf-token.path;
     };
 
-    # Expose the local AI servers on tux via reverse tunnels (mac
-    # initiates; tux then reaches llama-server as localhost:11434 and
-    # ComfyUI as localhost:8188). Requires llama-start / video-start.
+    # Expose ComfyUI on tux via a reverse tunnel (mac initiates; tux then
+    # reaches it as localhost:8188). Requires video-start. llama-server is
+    # no longer shared this way: tux opens that forward itself
+    # (lukasf.llamaMacTunnel), which also works when tux is on the VPN.
     # tux has no stable address, so the target is an argument (default: mDNS);
     # -o Hostname overrides only the address while the ssh aliases keep
     # supplying user and tunnel key.
@@ -123,17 +124,6 @@ in
     # addresses, and a stale one makes ssh fail with "No route to host" even
     # though the host is up and pingable over IPv4.
     programs.bash.initExtra = ''
-      llama-share-tux() {
-        local host="''${1:-tux-h4xx-01.local}"
-        echo "reverse tunnel: ''${host} -> localhost:11434 (retries until ctrl+c)" >&2
-        while true; do
-          ssh -4 -N -o ExitOnForwardFailure=yes -o ConnectTimeout=10 \
-            -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
-            -o "Hostname=''${host}" -R 127.0.0.1:11434:127.0.0.1:11434 tux
-          echo "tunnel down (ssh exit $?), retrying in 5s..." >&2
-          sleep 5
-        done
-      }
       video-share-tux() {
         local host="''${1:-tux-h4xx-01.local}"
         echo "reverse tunnel: ''${host} -> localhost:8188 (retries until ctrl+c)" >&2

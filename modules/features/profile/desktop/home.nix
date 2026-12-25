@@ -236,10 +236,9 @@ in
               }) favoriteLlmModels
             );
           };
-          # llama.cpp server on the work MacBook, reachable through the reverse
-          # SSH tunnel it opens to this desktop (llama-share-tux on the Mac,
-          # docs/services/local-llm.md). Only meaningful while the tunnel
-          # and the Mac's server are up; presets/windows mirror
+          # llama.cpp server on the work MacBook, reachable through the SSH
+          # forward this desktop keeps open to it (lukasf.llamaMacTunnel).
+          # Only meaningful while the Mac's server is up; presets/windows mirror
           # modules/features/llama-cpp-server/home.nix.
           provider.llama-tunnel = lib.mkIf (profile == "tux") {
             npm = "@ai-sdk/openai-compatible";
@@ -384,7 +383,7 @@ in
     })
     (lib.mkIf (profile == "tux") {
       # AI video from ComfyUI on work-mbp-01: the Mac starts the reverse
-      # tunnel (video-share-tux there, same mechanism as llama-share-tux),
+      # tunnel (video-share-tux there),
       # tux consumes the web UI through localhost. Only tux gets these: the
       # tunnel key is trusted on its sshd alone, so the tunnel can only
       # terminate here. See docs/services/video-gen.md.
