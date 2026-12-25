@@ -327,4 +327,19 @@
       ProxyCommand = "ssh -W 10.43.4.217:2222 srv9";
     };
   }
+  # Work MacBook. On its LAN the current DHCP lease is looked up through
+  # Avahi at connect time (tux's resolver only returns the link-local IPv6
+  # for the .local name). Away from it, over the VPN, mDNS answers nothing
+  # and the address falls back to the HostName from hostnames-private.conf
+  # in nix-secrets, so no address lives in this repo.
+  {
+    match = "work-mbp-01";
+    alias = "mac";
+    user = "lukasfriedhoff";
+    identityFile = "~/.ssh/id_ed25519";
+    extraOptions = {
+      HostKeyAlias = "work-mbp-01";
+      ProxyCommand = "sh -c 'a=$(timeout 3 avahi-resolve -4 -n work-mbp-01.local 2>/dev/null | cut -f2); exec nc \"\${a:-%h}\" %p'";
+    };
+  }
 ]

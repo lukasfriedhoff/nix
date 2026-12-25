@@ -167,8 +167,8 @@
     config.sops.secrets."personal-desktop-key-pub".path
   ];
 
-  # Reap dead sessions quickly: the Mac's reverse tunnel (llama-share-tux)
-  # otherwise leaves its listener on 11434 behind for hours after a WiFi drop
+  # Reap dead sessions quickly: the Mac's reverse tunnel (video-share-tux)
+  # otherwise leaves its listener on 8188 behind for hours after a WiFi drop
   # and every reconnect fails with "remote port forwarding failed".
   services.openssh.settings = {
     ClientAliveInterval = 15;
@@ -233,6 +233,10 @@
   # ultrawide entry must precede the generic HDMI fallback (LG 4K), which
   # would otherwise also match the ultrawide.
   home-manager.users.lukasf = {
+    # llama.cpp on the work MacBook as 127.0.0.1:11434, at home and over
+    # the VPN alike (the OpenCode llama-tunnel provider points there).
+    lukasf.llamaMacTunnel.enable = true;
+
     # Kubernetes desktop UI. Electron, so it is opt-in per host rather than
     # part of the CLI bundle in modules/features/devops/kubectl.
     programs.headlamp.enable = true;
