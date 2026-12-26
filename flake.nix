@@ -566,15 +566,11 @@
               ]
             );
 
-            lenovo-h4xx-03 = mkNixosHost "lenovo" (
-              gnomeDesktopModules
-              ++ [
-                ./hosts/personal/lenovo-h4xx-03/configuration.nix
-                (mkDesktopHome "lenovo" [
-                  stylix.homeModules.stylix
-                ])
-              ]
-            );
+            # On nixos-unstable like tux: its Sway setup (Noctalia shell, herdr)
+            # needs Home Manager options the stable release does not have.
+            lenovo-h4xx-03 = mkUnstableDesktopHost "lenovo" [
+              ./hosts/personal/lenovo-h4xx-03/configuration.nix
+            ];
 
             # Formerly srv2 (k3s agent + Longhorn). Decommissioned from the
             # cluster 2026-09-24 after its replicas were evicted to srv1/srv9;

@@ -47,6 +47,7 @@
   desktop.sway = {
     enable = true;
     nvidiaUnsupportedGpu = true;
+    shell = "noctalia"; # same shell as tux; "waybar" goes back
   };
 
   # Match tux-h4xx-01 behavior: start homelab WireGuard from the user session.
@@ -74,4 +75,27 @@
   };
 
   users.users.lukasf.hashedPasswordFile = config.sops.secrets."login-password-hash".path;
+
+  # The session pieces tux runs next to Sway. Display, gaming and Mac-tunnel
+  # settings stay on tux: they describe its screens and its hardware.
+  home-manager.users.lukasf = {
+    # A user unit rather than ~/.config/autostart, so it starts in Sway and
+    # GNOME alike and comes back after a crash.
+    services.nextcloud-client = {
+      enable = true;
+      startInBackground = true;
+    };
+
+    # Terminal multiplexer that restores workspaces, tabs and panes after a
+    # reboot and resumes agent chats. pane_history stays off: it would write
+    # terminal output, secrets included, to disk.
+    programs.herdr = {
+      enable = true;
+      mutableSettings = true;
+      settings = {
+        session.resume_agents_on_restore = true;
+        theme.name = "catppuccin";
+      };
+    };
+  };
 }
