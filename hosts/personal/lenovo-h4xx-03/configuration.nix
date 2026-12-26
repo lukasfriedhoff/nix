@@ -57,6 +57,14 @@
 
   lukasf.kvm.enable = true;
 
+  # Same rule as tux: on a congress network nothing may connect in, SSH
+  # included. The domain covers the wired ports, which have no name.
+  lukasf.untrustedNetworks = {
+    enable = true;
+    connections = [ "40C3" ];
+    domains = [ "congress.ccc.de" ];
+  };
+
   users.users.lukasf.extraGroups = lib.mkAfter [
     "input"
     "libvirtd"
