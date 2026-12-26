@@ -18,6 +18,14 @@
     scope = "work";
   }
 
+  # DGX Spark, from every desktop: lives in common/shared so both profiles
+  # can decrypt it, hence scope "all" and a profile-neutral path.
+  {
+    secret = "ssh/dgx-spark.priv";
+    path = ".ssh/shared/dgx-spark";
+    scope = "all";
+  }
+
   # Add new personal homelab management keys here, e.g.:
   # { secret = "ssh/<short>-personal-mgmt.priv"; path = ".ssh/personal/<short>-personal-mgmt"; }
   {
