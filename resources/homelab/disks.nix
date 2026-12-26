@@ -151,4 +151,60 @@
     luksPasswordFile = "/tmp/luks-longhorn.key";
     type = "hdd";
   };
+  "ata-Samsung_SSD_870_QVO_4TB_S5STNF0W504896J" = {
+    host = "srv4";
+    purpose = "longhorn";
+    luksKeyFile = "luks/srv4-longhorn.txt";
+    luksPasswordFile = "/tmp/luks-longhorn.key";
+    type = "ssd";
+  };
+  "ata-Samsung_SSD_870_QVO_4TB_S5STNF0WA03430W" = {
+    host = "srv4";
+    purpose = "longhorn";
+    luksKeyFile = "luks/srv4-longhorn.txt";
+    luksPasswordFile = "/tmp/luks-longhorn.key";
+    type = "ssd";
+  };
+  "ata-Samsung_SSD_870_QVO_4TB_S5STNF0WA05037D" = {
+    host = "srv4";
+    purpose = "longhorn";
+    luksKeyFile = "luks/srv4-longhorn.txt";
+    luksPasswordFile = "/tmp/luks-longhorn.key";
+    type = "ssd";
+  };
+  "ata-Samsung_SSD_870_QVO_4TB_S5STNF0WA05038L" = {
+    host = "srv4";
+    purpose = "longhorn";
+    luksKeyFile = "luks/srv4-longhorn.txt";
+    luksPasswordFile = "/tmp/luks-longhorn.key";
+    type = "ssd";
+  };
+  "nvme-TEAM_TM8FP4002T_112310020160232" = {
+    host = "srv4";
+    purpose = "longhorn";
+    luksKeyFile = "luks/srv4-longhorn.txt";
+    luksPasswordFile = "/tmp/luks-longhorn.key";
+    type = "nvme";
+  };
+  "nvme-TEAM_TM8FP4002T_112310020161267" = {
+    host = "srv4";
+    purpose = "longhorn";
+    luksKeyFile = "luks/srv4-longhorn.txt";
+    luksPasswordFile = "/tmp/luks-longhorn.key";
+    type = "nvme";
+  };
+  "nvme-TEAM_TM8FP4002T_112310020161268" = {
+    host = "srv4";
+    purpose = "longhorn";
+    luksKeyFile = "luks/srv4-longhorn.txt";
+    luksPasswordFile = "/tmp/luks-longhorn.key";
+    type = "nvme";
+  };
+  "nvme-TEAM_TM8FP4002T_112310020161282" = {
+    host = "srv4";
+    purpose = "longhorn";
+    luksKeyFile = "luks/srv4-longhorn.txt";
+    luksPasswordFile = "/tmp/luks-longhorn.key";
+    type = "nvme";
+  };
 }
