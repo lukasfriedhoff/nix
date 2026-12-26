@@ -8,7 +8,7 @@
     match = "slopp.ipv64.de";
     alias = "dgx";
     hostName = "slopp.ipv64.de";
-    user = "lukasf";
+    user = "slop";
     identityFile = "~/.ssh/shared/dgx-spark";
   }
 ]
