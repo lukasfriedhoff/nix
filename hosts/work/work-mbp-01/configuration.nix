@@ -162,6 +162,8 @@ in
     # the credential helper above decrypts; GitLab reads GITLAB_TOKEN.
     lukasf.opencode = {
       enable = true;
+      # DeepSeek on the DGX Spark (slopp.ipv64.de), key from nix-secrets.
+      dgxSpark.enable = true;
       plugins.gitlab = {
         enable = true;
         instanceUrl = "https://gitlab.apps.new-academy.group24.de";
