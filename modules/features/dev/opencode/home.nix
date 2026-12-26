@@ -184,8 +184,28 @@ in
               output = [ "text" ];
             };
           };
+          # Staged on the Spark beside DeepSeek (~/Inkling-2-Mini/start.sh,
+          # vLLM): same port and key, so this provider serves whichever of
+          # the two is running. vLLM caps the window at 256k on the Spark.
+          "Inkling-2-Mini" = {
+            name = "Inkling 2 Mini (DGX Spark, 256k, vision)";
+            limit = {
+              context = 262144;
+              output = 32768;
+            };
+            modalities = {
+              input = [
+                "text"
+                "image"
+              ];
+              output = [ "text" ];
+            };
+          };
         };
-        description = "Models served by the Spark (ids as /v1/models reports them).";
+        description = ''
+          Models the Spark can serve (ids as /v1/models reports them). Only
+          one fits in memory at a time; the others answer 404 until started.
+        '';
       };
     };
 
