@@ -1,0 +1,227 @@
+# cloud-desktop image: build the streamed personal desktop
+# (packages.x86_64-linux.cloud-desktop-image) and push it to Harbor, then
+# point flux-cluster's selkies_image_tag at it so Flux rolls the pod.
+#
+# Separate from ci.yml on purpose: ci.yml serialises every run per ref
+# (concurrency, cancel-in-progress false), and a 25-minute image job in there
+# would hold back the next `deploy` promotion. This file does not gate the
+# fleet; a failure here only means no new image.
+#
+# Idempotent by content: the tag is <date>-<first 8 chars of the image's
+# store hash>. A push that does not change the image (most pushes) finds a
+# tag ending in that hash in Harbor and stops after the eval.
+#
+# Rollout is automatic: a new tag is committed to flux-cluster main, and the
+# Deployment (strategy Recreate) restarts the desktop session within minutes.
+#
+# Same runner traps as ci.yml (no sudo, no node in nixos/nix, egress that
+# drops SYNs - hence the retry wrapper) - see the header there. Harbor is
+# pushed to in-cluster: harbor.h4xx.io resolves to traefik's ClusterIP from
+# the runner's containers, so the multi-GB layers never touch the Cloudflare
+# tunnel (~100 MB request cap).
+#
+# No GitHub twin: hosted runners can only reach Harbor through the tunnel.
+#
+# Required repository secrets on git.h4xx.io (in addition to ci.yml's):
+#   HARBOR_ROBOT_NAME, HARBOR_ROBOT_SECRET - system robot robot$ci
+#     (nix-secrets secrets/profiles/personal/shared/harbor/ci-robot.yaml)
+#   FLUX_CLUSTER_PUSH_TOKEN - Forgejo PAT with write:repository on
+#     lukasf/flux-cluster, to bump selkies_image_tag
+name: cloud-desktop-image
+
+on:
+  push:
+    branches:
+      - develop
+  workflow_dispatch:
+
+# A newer push supersedes an image build still in flight.
+concurrency:
+  group: cloud-desktop-image
+  cancel-in-progress: true
+
+env:
+  # Keep in sync with ci.yml.
+  BOOTSTRAP_NIXPKGS: github:nixos/nixpkgs/4533d9293756b63904b7238acb84ac8fe4c8c2c4
+  IMAGE: harbor.h4xx.io/library/cloud-desktop
+  ATTIC: https://attic.h4xx.io/homelab
+
+jobs:
+  image:
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    container:
+      image: nixos/nix:2.36.0
+      # Shares ci.yml's persistent store; the GC threshold in "Enable flakes"
+      # keeps the ~20 GB desktop closure from piling up across runs.
+      volumes:
+        - ci-nix-store-2.36.0:/nix
+    steps:
+      - name: Enable flakes
+        run: |
+          mkdir -p /etc/nix
+          printf '%s\n' \
+            'experimental-features = nix-command flakes' \
+            'accept-flake-config = true' \
+            "extra-substituters = $ATTIC?priority=30" \
+            'extra-trusted-public-keys = homelab:KFrqDSi76JxQ7V7R6j5PGM+T9Nk/2A/+CLmp5/G76Hg=' \
+            'connect-timeout = 60' \
+            'fallback = true' >> /etc/nix/nix.conf
+          used="$(du -sm /nix/store | cut -f1)"
+          echo "nix store: ${used} MiB"
+          if [ "$used" -gt 15000 ]; then nix-collect-garbage; fi
+
+      - name: Checkout, git, ssh and the nix-secrets deploy key
+        run: |
+          set -eu
+          fetchy() {
+            for attempt in 1 2 3 4; do
+              if out=$("$@"); then printf '%s' "$out"; return 0; fi
+              echo "(attempt $attempt failed: $*; retrying in 30s)" >&2
+              sleep 30
+            done
+            return 1
+          }
+          git="$(fetchy nix build --no-link --print-out-paths "$BOOTSTRAP_NIXPKGS#git")"
+          openssh="$(fetchy nix build --no-link --print-out-paths "$BOOTSTRAP_NIXPKGS#openssh^out")"
+          printf '%s/bin\n%s/bin\n' "$openssh" "$git" >> "$GITHUB_PATH"
+          g() { "$git/bin/git" -c safe.directory='*' "$@"; }
+          cd "$GITHUB_WORKSPACE"
+          g init --quiet
+          g remote add origin "https://x-access-token:${{ github.token }}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git"
+          g fetch --quiet --depth=1 origin "$GITHUB_SHA"
+          g checkout --quiet FETCH_HEAD
+
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "${{ secrets.NIX_SECRETS_DEPLOY_KEY }}" > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+          "$openssh/bin/ssh-keyscan" -t rsa,ed25519 github.com >> "$HOME/.ssh/known_hosts"
+
+      # Every secret is checked here, before anything is built: a dispatch
+      # that finds the image already in Harbor doubles as a secrets check.
+      - name: Derive the tag, skip if Harbor already has this image
+        id: tag
+        env:
+          HARBOR_USER: ${{ secrets.HARBOR_ROBOT_NAME }}
+          HARBOR_PASS: ${{ secrets.HARBOR_ROBOT_SECRET }}
+          TOKEN: ${{ secrets.FLUX_CLUSTER_PUSH_TOKEN }}
+        run: |
+          set -eu
+          if [ -z "${HARBOR_USER:-}" ] || [ -z "${HARBOR_PASS:-}" ] || [ -z "${TOKEN:-}" ]; then
+            echo "HARBOR_ROBOT_NAME / HARBOR_ROBOT_SECRET / FLUX_CLUSTER_PUSH_TOKEN missing on this repo" >&2
+            exit 1
+          fi
+          git -c safe.directory='*' ls-remote --exit-code \
+            "https://ci:$TOKEN@git.h4xx.io/lukasf/flux-cluster.git" refs/heads/main > /dev/null \
+            || { echo "FLUX_CLUSTER_PUSH_TOKEN cannot read lukasf/flux-cluster" >&2; exit 1; }
+          for attempt in 1 2 3; do
+            out="$(nix eval --raw .#packages.x86_64-linux.cloud-desktop-image.outPath)" && break
+            echo "(eval attempt $attempt failed, retrying in 60s)" >&2
+            sleep 60
+          done
+          [ -n "${out:-}" ] || { echo "eval failed 3x" >&2; exit 1; }
+          hash="$(basename "$out" | cut -c1-8)"
+          skopeo="$(nix build --no-link --print-out-paths "$BOOTSTRAP_NIXPKGS#skopeo")/bin/skopeo"
+          echo "$skopeo" > /tmp/skopeo-path
+          # A missing repository is fine (first image); any other failure -
+          # bad robot credentials above all - must not read as "not there yet"
+          # and trigger a full rebuild.
+          if ! tags="$("$skopeo" list-tags --creds "$HARBOR_USER:$HARBOR_PASS" "docker://$IMAGE" 2>/tmp/list-tags.err)"; then
+            if grep -qiE "name unknown|not found" /tmp/list-tags.err; then
+              tags=""
+            else
+              cat /tmp/list-tags.err >&2
+              echo "cannot list $IMAGE tags in Harbor (robot credentials?)" >&2
+              exit 1
+            fi
+          fi
+          if printf '%s' "$tags" | grep -q -- "-$hash\""; then
+            echo "image $hash already in Harbor - nothing to do"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          tag="$(date -u +%Y-%m-%d)-$hash"
+          echo "new image: $IMAGE:$tag ($out)"
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      # Hydra builds nixosConfigurations.cloud-desktop for every develop push
+      # and pushes it to Attic. Building the desktop on this runner instead
+      # would take hours, so give Hydra up to 90 minutes, then build anyway.
+      - name: Wait for Hydra's cloud-desktop system in Attic
+        if: steps.tag.outputs.skip == 'false'
+        run: |
+          set -eu
+          top="$(nix eval --raw .#nixosConfigurations.cloud-desktop.config.system.build.toplevel.outPath)"
+          for _ in $(seq 1 18); do
+            if nix path-info --store "$ATTIC" "$top" > /dev/null 2>&1; then
+              echo "in Attic: $top"
+              exit 0
+            fi
+            echo "not in Attic yet: $top (waiting 5 min)"
+            sleep 300
+          done
+          echo "Hydra has not delivered $top after 90 min - building on the runner" >&2
+
+      - name: Build and push to Harbor
+        if: steps.tag.outputs.skip == 'false'
+        env:
+          HARBOR_USER: ${{ secrets.HARBOR_ROBOT_NAME }}
+          HARBOR_PASS: ${{ secrets.HARBOR_ROBOT_SECRET }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -eu
+          skopeo="$(cat /tmp/skopeo-path)"
+          # The Attic wait can be long; a hand push (or a parallel run) may
+          # have delivered this exact tag meanwhile. Harbor tags are
+          # immutable, so pushing again would fail.
+          if "$skopeo" inspect --raw --creds "$HARBOR_USER:$HARBOR_PASS" "docker://$IMAGE:$TAG" > /dev/null 2>&1; then
+            echo "$IMAGE:$TAG appeared in Harbor meanwhile - not pushing again"
+            exit 0
+          fi
+          stream="$(nix build --no-link --print-out-paths .#packages.x86_64-linux.cloud-desktop-image)"
+          # The stream script writes the docker-archive to stdout: no 24 GB
+          # tarball on the runner's disk.
+          "$stream" | "$skopeo" copy --retry-times 3 \
+            --dest-creds "$HARBOR_USER:$HARBOR_PASS" \
+            docker-archive:/dev/stdin "docker://$IMAGE:$TAG"
+          echo "pushed $IMAGE:$TAG"
+
+      - name: Roll out - bump selkies_image_tag in flux-cluster
+        if: steps.tag.outputs.skip == 'false'
+        env:
+          TOKEN: ${{ secrets.FLUX_CLUSTER_PUSH_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -eu
+          if [ -z "${TOKEN:-}" ]; then
+            echo "FLUX_CLUSTER_PUSH_TOKEN is not set - image pushed, roll out by hand:" >&2
+            echo "  selkies_image_tag: \"$TAG\" in flux-cluster base/base-config.yaml" >&2
+            exit 1
+          fi
+          g() { git -c safe.directory='*' -c user.name=forgejo-ci -c user.email=ci@git.h4xx.io "$@"; }
+          for attempt in 1 2 3; do
+            rm -rf /tmp/flux-cluster
+            g clone --quiet --depth=1 --branch main \
+              "https://ci:$TOKEN@git.h4xx.io/lukasf/flux-cluster.git" /tmp/flux-cluster
+            cd /tmp/flux-cluster
+            sed -i -E "s|^(  selkies_image_tag: ).*|\1\"$TAG\"|" base/base-config.yaml
+            grep -q "selkies_image_tag: \"$TAG\"" base/base-config.yaml
+            if g diff --quiet; then
+              echo "flux-cluster already runs $TAG"
+              exit 0
+            fi
+            g commit --quiet -am "chore(selkies-desktop): cloud-desktop image $TAG
+
+          Built by nix CI from ${GITHUB_SHA}."
+            if g push --quiet origin main; then
+              echo "flux-cluster now runs $TAG"
+              exit 0
+            fi
+            echo "(push attempt $attempt lost a race, retrying)" >&2
+            cd /
+            sleep 10
+          done
+          exit 1
