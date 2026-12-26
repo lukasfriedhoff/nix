@@ -190,7 +190,16 @@ in
     # Lets workloads that belong next to the kiosk NAS select this site.
     # gpu.* labels and the GPU taint derive from ./facter.json.
     nodeLabels = [ "h4xx.io/site=kiosk" ];
-    extraFlags = [ "--kubelet-arg=max-pods=250" ];
+    extraFlags = [
+      "--kubelet-arg=max-pods=250"
+      # The other nodes sit at Hiesfelder, 21 ms away through the tunnel. An
+      # empty 88-thread node would otherwise attract whatever reschedules
+      # next, volumes and database traffic included. Only workloads that
+      # tolerate this taint land here (Jellyfin and the cloud desktop are
+      # planned); DaemonSets that should run here need the toleration too.
+      # k3s applies node taints at first registration only.
+      "--node-taint=h4xx.io/site=kiosk:NoSchedule"
+    ];
   };
 
   sops.secrets = {
