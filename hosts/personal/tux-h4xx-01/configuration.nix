@@ -124,6 +124,15 @@
   lukasf.kvm.enable = true;
   lukasf.huggingface.enable = true;
 
+  # Congress networks hand out public addresses to a few thousand curious
+  # neighbours: nothing may connect in there, SSH included. The domain covers
+  # the wired ports, which have no name of their own.
+  lukasf.untrustedNetworks = {
+    enable = true;
+    connections = [ "40C3" ];
+    domains = [ "congress.ccc.de" ];
+  };
+
   virtualisation = {
     docker.enable = true;
     podman.dockerCompat = lib.mkForce false;
