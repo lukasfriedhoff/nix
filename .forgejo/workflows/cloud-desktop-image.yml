@@ -123,7 +123,9 @@ jobs:
           done
           [ -n "${out:-}" ] || { echo "eval failed 3x" >&2; exit 1; }
           hash="$(basename "$out" | cut -c1-8)"
-          skopeo="$(nix build --no-link --print-out-paths "$BOOTSTRAP_NIXPKGS#skopeo")/bin/skopeo"
+          # ^out: skopeo has a man output too, and --print-out-paths lists both
+          # (same trap as openssh in ci.yml).
+          skopeo="$(nix build --no-link --print-out-paths "$BOOTSTRAP_NIXPKGS#skopeo^out")/bin/skopeo"
           echo "$skopeo" > /tmp/skopeo-path
           # A missing repository is fine (first image); any other failure -
           # bad robot credentials above all - must not read as "not there yet"
