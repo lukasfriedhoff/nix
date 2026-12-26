@@ -15,16 +15,27 @@ let
     ;
 
   nets = import ../../../../resources/homelab/networks.nix;
-  mgmtVlan = nets.vlans.mgmt;
+  mgmtVlan = cfg.vlans.mgmt;
   mgmtGateway = mgmtVlan.gateway;
-  taggedVlans = lib.filterAttrs (name: _: name != "mgmt") nets.vlans;
+  # VLANs that reach the host as tagged sub-interfaces of the uplink. The
+  # management VLAN is one of them only where the switch port has no native
+  # management network (mgmtTagged).
+  taggedVlans = lib.filterAttrs (name: _: cfg.mgmtTagged || name != "mgmt") cfg.vlans;
 
   bridgeName = vlan: "brvlan${toString vlan.id}";
   subInterface = vlan: "${cfg.uplink}.${toString vlan.id}";
 
   mgmtBridge = bridgeName mgmtVlan;
-  serverBridge = bridgeName nets.vlans.server;
-  storageBridge = bridgeName nets.vlans.storage;
+  serverBridge = bridgeName cfg.vlans.server;
+  storageBridge = bridgeName cfg.vlans.storage;
+
+  isStatic = name: cfg.staticAddresses ? ${name};
+  # Network unit body for a bridge with a fixed address instead of a lease.
+  staticNetwork = name: {
+    matchConfig.Name = bridgeName cfg.vlans.${name};
+    networkConfig.DHCP = "no";
+    address = [ cfg.staticAddresses.${name} ];
+  };
 
   bondEnabled = cfg.bond != null;
 
@@ -45,6 +56,56 @@ in
       description = ''
         Physical uplink (or bond) carrying the tagged homelab VLANs.
         The untagged management VLAN is bridged onto ${mgmtBridge}.
+      '';
+    };
+
+    vlans = mkOption {
+      type = types.attrsOf types.attrs;
+      default = nets.vlans;
+      defaultText = lib.literalExpression "(import resources/homelab/networks.nix).vlans";
+      description = ''
+        VLAN set of the site the host stands at; needs at least `mgmt`,
+        `server` and `storage`. Every VLAN in the set gets a bridge. The
+        default is the cluster site; a host elsewhere passes that site's
+        set from resources/homelab/networks.nix.
+      '';
+    };
+
+    mgmtTagged = mkOption {
+      type = types.bool;
+      default = false;
+      description = ''
+        The management VLAN arrives tagged like the others, because the
+        switch port's native network is something else. ${mgmtBridge} then
+        sits on the tagged sub-interface, and the bare uplink carries no
+        address at all.
+      '';
+    };
+
+    staticAddresses = mkOption {
+      type = types.attrsOf types.str;
+      default = { };
+      example = {
+        mgmt = "10.1.30.14/24";
+        server = "10.1.20.14/24";
+      };
+      description = ''
+        Fixed address (CIDR) per VLAN name. A VLAN listed here gets that
+        address on its bridge and requests no DHCP lease; for `mgmt` the
+        default route via the management gateway stays in place. For hosts
+        without a DHCP reservation.
+      '';
+    };
+
+    mgmtMtu = mkOption {
+      type = types.nullOr types.int;
+      default = null;
+      example = 1420;
+      description = ''
+        MTU of ${mgmtBridge}. flannel derives the pod network MTU from the
+        interface that holds the node IP (this bridge, minus 50 for VXLAN),
+        so a node that reaches the cluster through a tunnel sets the
+        tunnel's MTU here.
       '';
     };
 
@@ -114,13 +175,11 @@ in
 
     dhcpBridges = mkOption {
       type = types.listOf types.str;
-      default = [
-        serverBridge
-        storageBridge
-      ];
+      default =
+        lib.optional (!isStatic "server") serverBridge ++ lib.optional (!isStatic "storage") storageBridge;
       description = ''
-        Bridges (besides the management bridge, which always uses DHCP)
-        that request a DHCP lease.
+        Bridges (besides the management bridge) that request a DHCP lease.
+        VLANs with a static address are left out by default.
       '';
     };
 
@@ -179,7 +238,7 @@ in
           lib.mapAttrs' (
             _: vlan: lib.nameValuePair (bridgeName vlan) { interfaces = [ (subInterface vlan) ]; }
           ) taggedVlans
-          // {
+          // lib.optionalAttrs (!cfg.mgmtTagged) {
             ${mgmtBridge}.interfaces = [ cfg.uplink ];
           };
 
@@ -203,35 +262,48 @@ in
           })
           // {
             ${mgmtBridge} = {
-              useDHCP = true;
+              useDHCP = !isStatic "mgmt";
             }
             // lib.optionalAttrs (cfg.mgmtMac != null) { macAddress = cfg.mgmtMac; };
+          }
+          # With a tagged management VLAN the uplink only carries VLANs.
+          // lib.optionalAttrs (cfg.mgmtTagged && bondEnabled) {
+            ${cfg.uplink}.useDHCP = lib.mkForce false;
           };
       };
 
       # Use MAC-based DHCP client ID on the management bridge so the
       # reservation matches the physical NIC.
-      systemd.network.networks."30-${mgmtBridge}" = {
-        matchConfig.Name = mgmtBridge;
-        networkConfig.DHCP = "yes";
-        dhcpV4Config = {
-          ClientIdentifier = "mac";
+      systemd.network.networks."30-${mgmtBridge}" =
+        (
+          if isStatic "mgmt" then
+            staticNetwork "mgmt"
+          else
+            {
+              matchConfig.Name = mgmtBridge;
+              networkConfig.DHCP = "yes";
+              dhcpV4Config = {
+                ClientIdentifier = "mac";
+              }
+              // lib.optionalAttrs cfg.routeMetrics { RouteMetric = 100; };
+            }
+        )
+        // lib.optionalAttrs (cfg.mgmtMtu != null) {
+          linkConfig.MTUBytes = toString cfg.mgmtMtu;
         }
-        // lib.optionalAttrs cfg.routeMetrics { RouteMetric = 100; };
-      }
-      // lib.optionalAttrs cfg.routeMetrics {
-        routes = [
-          {
-            Destination = "0.0.0.0/0";
+        // lib.optionalAttrs cfg.routeMetrics {
+          routes = [
+            {
+              Destination = "0.0.0.0/0";
+              Gateway = mgmtGateway;
+              Metric = 100;
+            }
+          ]
+          ++ map (network: {
+            Destination = network;
             Gateway = mgmtGateway;
-            Metric = 100;
-          }
-        ]
-        ++ map (network: {
-          Destination = network;
-          Gateway = mgmtGateway;
-        }) cfg.mgmtRoutedNetworks;
-      };
+          }) cfg.mgmtRoutedNetworks;
+        };
     }
 
     {
@@ -258,6 +330,16 @@ in
         map (bridge: lib.nameValuePair "40-${bridge}" noLeaseDns) cfg.dhcpBridges
       );
     }
+
+    (mkIf cfg.mgmtTagged {
+      # The uplink's untagged network belongs to someone else (on srv4 it is
+      # the lab VLAN): no lease, no router advertisements, no link-local.
+      systemd.network.networks."40-${cfg.uplink}".networkConfig = {
+        DHCP = lib.mkForce "no";
+        IPv6AcceptRA = false;
+        LinkLocalAddressing = "no";
+      };
+    })
 
     (mkIf bondEnabled {
       networking.bonds.${cfg.uplink} = {
@@ -288,16 +370,24 @@ in
     (mkIf cfg.routeMetrics {
       # Keep server/storage VLAN addresses, but avoid competing default routes.
       systemd.network.networks = {
-        "20-${serverBridge}" = lib.recursiveUpdate noLeaseDns {
-          matchConfig.Name = serverBridge;
-          networkConfig.DHCP = "yes";
-          dhcpV4Config.RouteMetric = 200;
-        };
-        "40-${storageBridge}" = lib.recursiveUpdate noLeaseDns {
-          matchConfig.Name = storageBridge;
-          networkConfig.DHCP = "yes";
-          dhcpV4Config.RouteMetric = 300;
-        };
+        "20-${serverBridge}" =
+          if isStatic "server" then
+            staticNetwork "server"
+          else
+            lib.recursiveUpdate noLeaseDns {
+              matchConfig.Name = serverBridge;
+              networkConfig.DHCP = "yes";
+              dhcpV4Config.RouteMetric = 200;
+            };
+        "40-${storageBridge}" =
+          if isStatic "storage" then
+            staticNetwork "storage"
+          else
+            lib.recursiveUpdate noLeaseDns {
+              matchConfig.Name = storageBridge;
+              networkConfig.DHCP = "yes";
+              dhcpV4Config.RouteMetric = 300;
+            };
       };
     })
   ]);

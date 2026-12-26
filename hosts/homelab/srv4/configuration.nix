@@ -9,19 +9,38 @@
 let
   hostName = "srv4";
   clusterDomain = "lab.h4xx.io";
-  # srv4 stayed at the kiosk site when the cluster moved to Hiesfelder. It
-  # sits in the lab network (VLAN 5, 10.0.10.0/23) behind the TP-Link lab
-  # switch and reaches the cluster over the site-to-site tunnel.
+  kioskVlans = (import ../../../resources/homelab/networks.nix).sites.kiosk.vlans;
+  # srv4 stayed at the kiosk site when the cluster moved to Hiesfelder and
+  # reaches it over the site-to-site tunnel. Its two cabled 10G ports are
+  # trunks: management (30), server (20) and storage (40) arrive tagged on
+  # both, checked from the installer on 2026-12-26. The kiosk router routes
+  # the management network to the cluster already.
   prodApiHost = "srv9.lab.h4xx.io";
-  uplinkInterface = "enp1s0f0";
+  uplinkMembers = [
+    "enp1s0f0"
+    "enp1s0f1"
+  ];
   uplinkMac = "0c:c4:7a:d3:0b:a4";
-  nodeAddress = "10.0.10.104";
-  nodePrefixLength = 23;
-  nodeNetmask = "255.255.254.0";
-  # The kiosk RB5009, not the TP-Link lab router at 10.0.11.254 that DHCP
-  # hands out: that one NATs (connections from this network arrive elsewhere
-  # as 192.168.88.254), which a Kubernetes node must not sit behind.
-  nodeGateway = "10.0.10.1";
+  # No DHCP reservations exist for this host; the three addresses were free
+  # on 2026-12-26 (no answer, no lease on the kiosk router).
+  nodeAddress = "10.1.30.14";
+  serverAddress = "10.1.20.14";
+  storageAddress = "10.1.40.14";
+  # WireGuard MTU of the site-to-site tunnel every packet to another node
+  # crosses. flannel takes the MTU of the interface holding the node IP minus
+  # 50 for VXLAN, so pods here get 1370 and nothing has to be fragmented.
+  tunnelMtu = 1420;
+  # Stage 1 (remote LUKS unlock) cannot use the tagged management VLAN: the
+  # scripted initrd configures plain interfaces only (kernel `ip=`, klibc
+  # ipconfig). It uses the UNTAGGED network of the first port instead, which
+  # is the lab VLAN 5. The address is the one DHCP has always given this MAC
+  # there; the gateway is the kiosk router's own address in that network
+  # (the DHCP gateway 10.0.11.254 is a NATing lab router). The running
+  # system keeps nothing in that network.
+  initrdInterface = "enp1s0f0";
+  initrdAddress = "10.0.10.104";
+  initrdNetmask = "255.255.254.0";
+  initrdGateway = "10.0.10.1";
   k3sTokenSecret = "${secrets.primary}/k3s-server-token.txt";
   hasK3sToken = builtins.pathExists k3sTokenSecret;
 in
@@ -41,24 +60,32 @@ in
     ${nodeAddress} srv4 srv4.lab.h4xx.io
   '';
 
-  # One static address on the first 10G port. No DHCP anywhere: the lease
-  # would bring the NATing gateway back, and nixos-facter defaults every
-  # physical port to DHCP (each uncabled one then waits for a lease at the
-  # unlock prompt).
+  # Active-backup bond over both trunk ports, the three kiosk networks as
+  # tagged VLANs with fixed addresses, default route via management.
+  homelab.vlanBridges = {
+    enable = true;
+    uplink = "bond0";
+    bond = {
+      members = uplinkMembers;
+      primary = "enp1s0f0";
+    };
+    mgmtMac = uplinkMac;
+    vlans = kioskVlans;
+    mgmtTagged = true;
+    staticAddresses = {
+      mgmt = "${nodeAddress}/24";
+      server = "${serverAddress}/24";
+      storage = "${storageAddress}/24";
+    };
+    mgmtMtu = tunnelMtu;
+  };
+
+  # No DHCP anywhere: nixos-facter defaults every physical port to DHCP, and
+  # each uncabled one would wait for a lease at the unlock prompt.
   networking.useDHCP = false;
   networking.interfaces = {
-    enp1s0f0.useDHCP = false;
-    enp1s0f1.useDHCP = false;
     enp3s0f0.useDHCP = false;
     enp3s0f1.useDHCP = false;
-  };
-  systemd.network.networks."10-uplink" = {
-    matchConfig.MACAddress = uplinkMac;
-    address = [ "${nodeAddress}/${toString nodePrefixLength}" ];
-    routes = [ { Gateway = nodeGateway; } ];
-    dns = [ nodeGateway ];
-    domains = [ clusterDomain ];
-    linkConfig.RequiredForOnline = "routable";
   };
 
   homelab.personalServer = {
@@ -91,11 +118,15 @@ in
       systemd-boot.enable = true;
       efi.canTouchEfiVariables = true;
     };
-    # Remote LUKS unlock: stage 1 gets the node's static address through the
-    # kernel `ip=` parameter (klibc ipconfig) and runs no DHCP, as on srv9.
+    # Remote LUKS unlock: stage 1 gets a static address through the kernel
+    # `ip=` parameter (klibc ipconfig) and runs no DHCP, as on srv9, but in
+    # the untagged lab network (see initrdAddress above). Unlock therefore
+    # goes to ${initrdAddress}:2222, not to the node address.
+    # boot.initrd.network.flushBeforeStage2 drops the address again before
+    # the bond takes the port over.
     # <client-ip>:<server-ip>:<gateway>:<netmask>:<hostname>:<device>:<autoconf>
     kernelParams = [
-      "ip=${nodeAddress}::${nodeGateway}:${nodeNetmask}:${hostName}:${uplinkInterface}:off"
+      "ip=${initrdAddress}::${initrdGateway}:${initrdNetmask}:${hostName}:${initrdInterface}:off"
     ];
     initrd = {
       availableKernelModules = lib.mkAfter [
