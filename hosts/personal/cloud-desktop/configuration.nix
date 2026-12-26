@@ -50,6 +50,15 @@
     # never reaches sway-session.target; wait for the dotfile instead of
     # racing it (linger-users is ordered after HM activation as well).
     unitConfig.ConditionPathExists = "%h/.config/sway/config";
+    # A login shell's PATH. Without it Sway inherits the unit default
+    # (coreutils, grep, sed, systemd): every `exec` binding runs through
+    # `sh -c`, finds no sh, and fails with "execve failed: No such file or
+    # directory" — Super+Return, Super+d and the rest silently do nothing.
+    path = [
+      "/run/wrappers"
+      "/etc/profiles/per-user/${linuxUser}"
+      "/run/current-system/sw"
+    ];
     environment = {
       # libinput next to headless: Sunshine's uinput keyboard and mouse are
       # kernel devices, which the headless backend alone never reads.
