@@ -115,9 +115,9 @@
     headless.enable = false;
   };
 
-  # Moonlight's way into the same session. Reached through a LAN-only
-  # LoadBalancer Service (stream ports only); the web UI on 47990 is not
-  # exposed and pairing goes through `kubectl port-forward`.
+  # Moonlight's way into the same session. Reached through a LAN/WireGuard-only
+  # LoadBalancer Service as sunshine.lab.h4xx.io (static record on the
+  # routers' DNS), web UI on 47990 included.
   lukasf.sunshine = {
     enable = true;
     headless.enable = false;
@@ -125,6 +125,10 @@
     containerInput.enable = true;
     # Mounted from the sunshine-web-credentials Secret (flux-apps).
     credentialsDir = "/var/lib/sunshine-credentials";
+    # Sunshine's CSRF check only knows localhost; without this every POST
+    # from the web UI (PIN pairing, settings) fails with "CSRF Protection
+    # Error". localhost stays for the port-forward fallback.
+    settings.csrf_allowed_origins = "https://sunshine.lab.h4xx.io:47990,https://localhost:47990";
   };
   # The nixpkgs module turns mDNS on for discovery; multicast does not leave
   # the pod network and Moonlight adds the host by address anyway.
