@@ -10,7 +10,7 @@
 let
   cfg = config.desktop.libreoffice;
   personalDesktopProfiles = [
-    "srv4"
+    "srv4-vm"
     "tux"
     "tab"
   ];

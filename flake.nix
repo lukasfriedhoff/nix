@@ -316,6 +316,7 @@
             # srv2 left the cluster 2026-09-24 and became nuc-h4xx-04, a
             # personal workstation (see hosts/personal/nuc-h4xx-04).
             "srv3"
+            "srv4"
             "srv5-k3s-stg1"
             "srv6-k3s-stg2"
             "srv7-k3s-stg3"
@@ -327,7 +328,9 @@
           ];
 
           secretsByProfile = nixpkgs.lib.genAttrs homelabHosts mkPersonalServerSecrets // {
-            srv4 = mkPersonalServerSecrets "srv4-vm-01";
+            # Desktop VM that used to run on srv4. Its profile was called
+            # "srv4" until the bare-metal host joined homelabHosts.
+            srv4-vm = mkPersonalServerSecrets "srv4-vm-01";
             tux = mkPersonalDesktopSecrets "tux-h4xx-01";
             tab = mkPersonalDesktopSecrets "tab-h4xx-02";
             lenovo = mkPersonalDesktopSecrets "lenovo-h4xx-03";
@@ -535,11 +538,11 @@
         in
         {
           nixosConfigurations = nixpkgs.lib.genAttrs homelabHosts mkHomelabHost // {
-            srv4-vm-01 = mkNixosHost "srv4" (
+            srv4-vm-01 = mkNixosHost "srv4-vm" (
               plasmaDesktopModules
               ++ [
                 ./hosts/personal/srv4-vm-01/configuration.nix
-                (mkDesktopHome "srv4" [
+                (mkDesktopHome "srv4-vm" [
                   stylix.homeModules.stylix
                 ])
               ]

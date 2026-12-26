@@ -12,24 +12,6 @@
     identityFile = "~/.ssh/personal/docker-host";
   }
   {
-    match = "srv4";
-    alias = "srv4";
-    user = "lukasf";
-    identityFile = "~/.ssh/personal/srv4";
-    extraOptions = {
-      IPQoS = "none";
-    };
-  }
-  {
-    match = "srv4-root";
-    alias = "srv4-root";
-    user = "root";
-    identityFile = "~/.ssh/personal/srv4";
-    extraOptions = {
-      IPQoS = "none";
-    };
-  }
-  {
     match = "cisrv4";
     alias = "cisrv4";
     user = "ci";
@@ -342,4 +324,20 @@
       ProxyCommand = "sh -c 'a=$(timeout 3 avahi-resolve -4 -n work-mbp-01.local 2>/dev/null | cut -f2); exec nc \"\${a:-%h}\" %p'";
     };
   }
+  {
+    match = "srv4";
+    alias = "srv4";
+    hostName = "srv4.lab.h4xx.io";
+    user = "root";
+    keyName = "srv4-personal-mgmt";
+  }
+  {
+    match = "unlock-srv4";
+    alias = "unlock-srv4";
+    hostName = "srv4.lab.h4xx.io";
+    port = 2222;
+    user = "root";
+    keyName = "srv4-personal-mgmt";
+  }
+
 ]

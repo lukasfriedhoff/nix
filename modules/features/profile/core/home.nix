@@ -11,7 +11,7 @@ let
   # Other home modules must consume config.profiles.desktop.enable instead
   # of duplicating this list.
   personalDesktopProfiles = [
-    "srv4"
+    "srv4-vm"
     "tux"
     "tab"
     "lenovo"

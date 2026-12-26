@@ -150,4 +150,9 @@
     path = ".ssh/personal/srv9-personal-mgmt";
     scope = "personal";
   }
+
+  {
+    secret = "ssh/srv4-personal-mgmt.priv";
+    path = ".ssh/personal/srv4-personal-mgmt";
+  }
 ]

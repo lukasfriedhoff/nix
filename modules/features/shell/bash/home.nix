@@ -16,6 +16,7 @@ let
   luksUnlockHosts = [
     "srv1"
     "srv2"
+    "srv4"
     "srv8"
     "srv9"
   ];
