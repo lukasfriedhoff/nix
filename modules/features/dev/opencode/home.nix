@@ -3,6 +3,7 @@
   lib,
   options,
   pkgs,
+  secrets ? { },
   ...
 }:
 
@@ -17,6 +18,11 @@ let
   pcfg = cfg.plugins;
 
   pin = name: version: "${name}@${version}";
+
+  dgx = cfg.dgxSpark;
+  # Decrypted at activation; opencode reads it via {file:} at startup, so
+  # the key never enters the store or the generated opencode.json.
+  dgxKeyPath = "${config.xdg.configHome}/secrets/dgx-spark-api-key";
 
   forgejoMcp = pkgs.writeShellScript "forgejo-mcp-sops" ''
     export SOPS_AGE_KEY_FILE="''${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/keys.txt}"
@@ -144,6 +150,45 @@ in
       };
     };
 
+    dgxSpark = {
+      enable = lib.mkEnableOption "the DGX Spark TensorFold server as an opencode provider";
+      baseUrl = lib.mkOption {
+        type = lib.types.str;
+        default = "http://slopp.ipv64.de:8888/v1";
+        description = "OpenAI-compatible endpoint of the Spark (port-forwarded, key-gated).";
+      };
+      apiKeyFile = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = if secrets ? shared then "${secrets.shared}/dgx-spark/api-key.txt" else null;
+        defaultText = lib.literalExpression ''"''${secrets.shared}/dgx-spark/api-key.txt"'';
+        description = ''
+          sops-encrypted API key (common/shared, so personal and work desktops
+          can both decrypt it). On the Spark it lives in
+          ~/.local/state/dsv41-tensorfold/api-key; rotate both together.
+        '';
+      };
+      models = lib.mkOption {
+        type = lib.types.attrsOf lib.types.anything;
+        default = {
+          "DeepSeek-V4.1-Flash-1214" = {
+            name = "DeepSeek V4.1 Flash (DGX Spark, 1M, vision)";
+            limit = {
+              context = 1048576;
+              output = 131072;
+            };
+            modalities = {
+              input = [
+                "text"
+                "image"
+              ];
+              output = [ "text" ];
+            };
+          };
+        };
+        description = "Models served by the Spark (ids as /v1/models reports them).";
+      };
+    };
+
     forgejoMcp = {
       enable = lib.mkEnableOption "the Forgejo MCP server (PRs, issues, repos)";
       url = lib.mkOption {
@@ -169,6 +214,10 @@ in
           {
             assertion = !cfg.forgejoMcp.enable || cfg.forgejoMcp.tokenFiles != [ ];
             message = "lukasf.opencode.forgejoMcp needs at least one token file.";
+          }
+          {
+            assertion = !dgx.enable || dgx.apiKeyFile != null;
+            message = "lukasf.opencode.dgxSpark needs apiKeyFile (no secrets.shared here).";
           }
         ];
 
@@ -227,6 +276,32 @@ in
           type = "local";
           command = [ "${forgejoMcp}" ];
         };
+      })
+
+      (lib.mkIf dgx.enable {
+        programs.opencode.settings.provider.dgx-spark = {
+          npm = "@ai-sdk/openai-compatible";
+          name = "DGX Spark";
+          options = {
+            baseURL = dgx.baseUrl;
+            apiKey = "{file:${dgxKeyPath}}";
+          };
+          inherit (dgx) models;
+        };
+
+        home.activation.opencodeDgxSparkKey = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+          export SOPS_AGE_KEY_FILE="''${SOPS_AGE_KEY_FILE:-${config.xdg.configHome}/sops/age/keys.txt}"
+          if [ -f ${lib.escapeShellArg dgx.apiKeyFile} ]; then
+            tmp=$(mktemp)
+            if ${lib.getExe pkgs.sops} -d --input-type binary --output-type binary \
+                ${lib.escapeShellArg dgx.apiKeyFile} > "$tmp"; then
+              run ${pkgs.coreutils}/bin/install -D -m 600 "$tmp" ${lib.escapeShellArg dgxKeyPath}
+            else
+              echo "[HM][opencode] could not decrypt the DGX Spark API key" >&2
+            fi
+            rm -f "$tmp"
+          fi
+        '';
       })
 
       (lib.mkIf cfg.pctx.enable {

@@ -201,6 +201,8 @@ in
       # Homelab pctx Code Mode MCP gateway (flux-apps apps/pctx) is the
       # default MCP endpoint on personal systems. LAN/WireGuard-only VIP.
       lukasf.opencode.pctx.enable = lib.mkDefault true;
+      # DeepSeek on the DGX Spark (slopp.ipv64.de), key from nix-secrets.
+      lukasf.opencode.dgxSpark.enable = lib.mkDefault true;
 
       # Declarative opencode configuration (uses built-in Home Manager module)
       programs.opencode = {
