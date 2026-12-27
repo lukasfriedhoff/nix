@@ -3,6 +3,7 @@
   secrets,
   inputs,
   lib,
+  pkgs,
   ...
 }:
 
@@ -163,6 +164,22 @@ in
   # anything that renders on the host. Pods bring their own userspace.
   hardware.enableRedistributableFirmware = true;
   hardware.graphics.enable = true;
+
+  # Tools to look at the GPU from the host. There is no NVIDIA card in this
+  # machine, so no nvidia-smi: nvtop (AMD build) is the equivalent, live or
+  # one-shot as JSON with `nvtop -s`. rocm-smi runs but reports N/A for
+  # temperature, power and clocks on this card (checked 2026-12-27).
+  environment.systemPackages = with pkgs; [
+    nvtopPackages.amd # utilisation, memory, temperature, power, per-process
+    rocmPackages.rocm-smi
+    amdgpu_top # detailed engine and memory usage
+    radeontop
+    libva-utils # vainfo: which codecs the GPU can decode and encode
+    vulkan-tools # vulkaninfo
+    clinfo
+    lm_sensors
+    pciutils # lspci
+  ];
 
   # The data disks are formatted and mounted for Longhorn already, but the
   # node must not receive replicas yet: every write would cross the tunnel
