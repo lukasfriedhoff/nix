@@ -107,7 +107,7 @@ in
     });
 
     agents = lib.genAttrs agentNames (name: {
-      enable = lib.mkEnableOption "${name} documentation research agent";
+      enable = lib.mkEnableOption "${name} agent";
     });
   };
 

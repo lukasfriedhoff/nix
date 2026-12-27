@@ -284,6 +284,7 @@ FluxCD GitOps.
 ## AI skills
 - External agent skills are vendored as flake inputs (fluxcd/agent-skills, anthropics/skills cherry-picks, michalzubkowicz/nixos-management-skill, foxj77/claude-code-skills) and linked via `modules/features/ai/home.nix`.
 - Option paths follow `ai.skills.<dir-name>.enable` — one per directory under `modules/features/ai/skills/` plus one per vendored external skill (all enabled by default via `ai.enableAllSkills`).
+- Agents live under `modules/features/ai/agents/<name>/<name>.md` (front matter: `name`, `description` only, so the same file works for Claude Code and OpenCode) and follow `ai.agents.<name>.enable`. Besides the three documentation researchers there are task agents derived from the session history: `homelab-health`, `gitops-change`, `verify-e2e`, `storage-backup-doctor`, `media-stack-doctor`, `nix-rebuild-fixer`, `desktop-doctor`, `node-lifecycle`, `network-inspector`, `repo-chores`, `status-report`, `paperwork-clerk`, `phone-automation-operator`, `vault-scribe`. The repo is public: keep private addresses, names and account details out of agent files.
 
 ## Hardware inventory (docs/hardware/README.md)
 - Run `scripts/hardware-survey.sh` (and optionally `nixos-facter`).
