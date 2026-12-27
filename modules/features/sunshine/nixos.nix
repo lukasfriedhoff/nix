@@ -140,10 +140,12 @@ in
     portal = {
       enable = lib.mkEnableOption ''
         capturing an existing Wayland session through xdg-desktop-portal
-        (PipeWire, memory buffers) and encoding in software. This is the
-        path for a wlroots session without a GPU: Sunshine's own wlr capture
-        needs dmabuf export and KMS needs a CRTC, neither of which a
-        Pixman-rendered headless compositor has. Mutually exclusive with
+        (PipeWire, memory buffers). This is the path for a headless wlroots
+        session: Sunshine's own wlr capture needs dmabuf export and KMS needs
+        a CRTC, neither of which a Pixman-rendered headless compositor has.
+        The encoder stays on Sunshine's auto-detection, so a render node
+        gives VA-API (H.264/HEVC/AV1 on a 7900 XTX, tested 2026-12-27) and
+        no render node falls back to libx264. Mutually exclusive with
         {option}`headless.enable`
       '';
 
@@ -199,7 +201,6 @@ in
             (lib.mkIf (cfg.vaapiDevice != null) { adapter_name = cfg.vaapiDevice; })
             (lib.mkIf cfg.portal.enable {
               capture = "portal";
-              encoder = "software";
             })
             cfg.settings
           ];

@@ -124,9 +124,10 @@
     headless.enable = false;
   };
 
-  # Moonlight's way into the same session. Reached through a LAN/WireGuard-only
-  # LoadBalancer Service as sunshine.lab.h4xx.io (static record on the
-  # routers' DNS), web UI on 47990 included.
+  # Moonlight's way into the same session. Reached on srv4's hostPorts as
+  # sunshine.lab.h4xx.io (static record on the routers' DNS, LAN/WireGuard
+  # only), web UI on 47990 included. Encoder: auto — VA-API on srv4's GPU,
+  # libx264 when the pod has no render node.
   lukasf.sunshine = {
     enable = true;
     headless.enable = false;
