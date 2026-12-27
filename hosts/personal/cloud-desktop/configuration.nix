@@ -43,6 +43,14 @@
   # that one is only needed with a GPU, where wlroots cannot import
   # pixelflux's dmabufs. In software mode (Pixman) direct capture works.
   desktop.sway.enable = true;
+  # stylix's fonts (Fira Code for Alacritty, Cantarell for the UI) are only
+  # in Home Manager's packages, and fontconfig does not search that profile
+  # here (stylix.targets.fontconfig is off). Without them Alacritty fell back
+  # to proportional DejaVu Sans in monospace cells: "l s", "hushl ogi n".
+  fonts.packages = [
+    pkgs.fira-code
+    pkgs.cantarell-fonts
+  ];
   systemd.user.services.sway-headless = {
     description = "Headless Sway session for Selkies and Sunshine streaming";
     wantedBy = [ "default.target" ];
