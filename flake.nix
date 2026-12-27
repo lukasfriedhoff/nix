@@ -218,24 +218,6 @@
 
           localPackagesOverlay = import ./overlays/local-packages.nix;
           nixpkgsWorkaroundsOverlay = import ./overlays/nixpkgs-workarounds.nix;
-          # Skip flaky openldap tests (test017-syncreplication-refresh).
-          # Overriding openldap makes every dependent package uncached, so
-          # libvirt gets rebuilt from source — where virt-aa-helper-test
-          # fails deterministically in the build sandbox. Skip its checks
-          # too, or no desktop closure can ever be built by Hydra.
-          openldapOverlay = _final: prev: {
-            openldap = prev.openldap.overrideAttrs (_old: {
-              doCheck = false;
-            });
-            libvirt = prev.libvirt.overrideAttrs (_old: {
-              doCheck = false;
-            });
-            # Same story: two of its dbus/pipewire tests are flaky in the
-            # build sandbox and dep-fail every desktop closure on Hydra.
-            xdg-desktop-portal = prev.xdg-desktop-portal.overrideAttrs (_old: {
-              doCheck = false;
-            });
-          };
           # Shared by every system so Home Manager sees the same package set
           # everywhere (vscode-marketplace included on Linux and Darwin alike).
           commonOverlays = [
@@ -244,7 +226,6 @@
           ];
           linuxOverlays = commonOverlays ++ [
             nixpkgsWorkaroundsOverlay
-            openldapOverlay
           ];
           linuxPkgs = import nixpkgs {
             system = linuxSystem;
@@ -484,9 +465,6 @@
                       # Manager and nixpkgs, so the check always trips here.
                       stylix.enableReleaseChecks = false;
                       home-manager.sharedModules = [ { stylix.enableReleaseChecks = false; } ];
-                      # No openldapOverlay: it only skips tests, but every
-                      # dependent (GNOME, flatpak, libvirt, ...) then misses
-                      # cache.nixos.org and compiles locally.
                       nixpkgs.overlays = commonOverlays ++ [ nixpkgsWorkaroundsOverlay ];
                     }
                   )
