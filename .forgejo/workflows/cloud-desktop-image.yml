@@ -61,6 +61,12 @@ jobs:
       - name: Enable flakes
         run: |
           mkdir -p /etc/nix
+          # The shared store volume and the image's /tmp carry the setgid
+          # bit (2775 / 3777). Build directories inherit it, and Nix's
+          # seccomp filter rejects any chmod that keeps setgid: every
+          # unpackPhase died with "cp: setting permissions for 'source':
+          # Operation not permitted" (run 1477, 2026-12-27).
+          chmod g-s /tmp /nix /nix/var/nix/builds 2>/dev/null || true
           printf '%s\n' \
             'experimental-features = nix-command flakes' \
             'accept-flake-config = true' \
