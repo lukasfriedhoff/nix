@@ -413,11 +413,114 @@
         '';
       };
 
+      # Two machines, a real Sunshine and a real Moonlight: the autopair unit
+      # has to get from "never seen each other" to a working pairing with no
+      # display and nobody typing a PIN. Sunshine has nothing to capture here
+      # and says so, but its pairing and web API do not depend on that.
+      moonlightAutopairTest = pkgs.testers.nixosTest {
+        name = "moonlight-autopair";
+        nodes.server = _: {
+          networking.firewall.allowedTCPPorts = [
+            47984
+            47989
+            47990
+          ];
+          users.users.sunshine = {
+            isNormalUser = true;
+            uid = 1000;
+          };
+          environment.systemPackages = [
+            pkgs.curl
+            pkgs.jq
+          ];
+          systemd.services.sunshine = {
+            wantedBy = [ "multi-user.target" ];
+            after = [ "network.target" ];
+            environment.HOME = "/home/sunshine";
+            serviceConfig = {
+              User = "sunshine";
+              ExecStartPre = "${lib.getExe pkgs.sunshine} --creds admin test-password";
+              ExecStart = lib.getExe pkgs.sunshine;
+              Restart = "on-failure";
+            };
+          };
+          system.stateVersion = "26.05";
+        };
+        nodes.client = _: {
+          imports = [
+            inputs.sops-nix.nixosModules.sops
+            ../modules/features/gaming/moonlight-autopair/nixos.nix
+          ];
+          users.users.alice = {
+            isNormalUser = true;
+            uid = 1000;
+          };
+          environment.systemPackages = [ pkgs.moonlight-qt ];
+          # Stands in for the sops secret.
+          environment.etc."moonlight-autopair.netrc".text = ''
+            machine server login admin password test-password
+          '';
+          lukasf.moonlightAutopair = {
+            enable = true;
+            user = "alice";
+            credentialsFile = "/etc/moonlight-autopair.netrc";
+            hosts.server = { };
+          };
+          system.stateVersion = "26.05";
+        };
+        testScript = ''
+          api = "curl -sk -u admin:test-password https://localhost:47990"
+          run = "systemctl --user --machine=alice@.host start moonlight-autopair.service"
+          journal = "journalctl --no-pager -t moonlight-autopair"
+
+
+          def clients():
+              return server.succeed(f"{api}/api/clients/list | jq -c '[.named_certs[] | .name]'").strip()
+
+
+          start_all()
+          server.wait_for_open_port(47989)
+          server.wait_for_open_port(47990)
+          client.wait_for_unit("multi-user.target")
+          client.succeed("loginctl enable-linger alice")
+          client.wait_for_unit("user@1000.service")
+          client.succeed("systemctl --user --machine=alice@.host is-active moonlight-autopair.timer")
+
+          with subtest("first run pairs under the client's host name"):
+              assert clients() == "[]"
+              client.succeed(run)
+              assert clients() == '["client"]', clients()
+              client.succeed(f"{journal} | grep -q 'server: paired as client'")
+              # The pairing is real: Moonlight fetches the app list over
+              # mutually authenticated TLS.
+              client.succeed(
+                  "su - alice -c 'QT_QPA_PLATFORM=offscreen SDL_VIDEODRIVER=dummy timeout 45 moonlight list server'"
+              )
+
+          with subtest("second run is quiet and changes nothing"):
+              client.succeed(run)
+              assert clients() == '["client"]', clients()
+              assert client.succeed(f"{journal} | grep -c 'not paired'").strip() == "1"
+
+          with subtest("a lost client identity replaces its record instead of duplicating it"):
+              client.succeed("rm -rf '/home/alice/.config/Moonlight Game Streaming Project'")
+              client.succeed(run)
+              assert clients() == '["client"]', clients()
+              assert client.succeed(f"{journal} | grep -c 'paired as client'").strip() == "2"
+
+          with subtest("an unreachable host is not an error"):
+              server.succeed("systemctl stop sunshine.service")
+              client.succeed(run)
+              client.fail(f"{journal} | grep -qi 'fail'")
+        '';
+      };
+
       x86_64LinuxOnlyChecks = lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
         homelab-rke2-module = rke2ModuleTest;
         shadow-client-appimage = shadowClientTest;
         icarus-mod-manager = icarusModManagerTest;
         selkies-desktop-image = selkiesDesktopImageTest;
+        moonlight-autopair = moonlightAutopairTest;
       };
       linuxChecks = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (
         {
