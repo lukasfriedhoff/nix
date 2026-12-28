@@ -115,7 +115,23 @@
 
   # /var/lib/nixos/uid-map is on the ephemeral layer, so the UID is
   # reallocated every start; pin it or the PVC's files stop matching.
-  users.users.${linuxUser}.uid = 1000;
+  #
+  # Login password (sudo, swaylock, polkit prompts). No age key reaches the
+  # cluster, so sops cannot deliver the hash the other hosts use; the pod
+  # mounts it instead: a Kubernetes Secret with one key, `hash`, holding a
+  # single crypt(3) line as written by mkpasswd (the same format as the
+  # sops login-password-hash.txt), mounted read-only at
+  # /var/lib/login-password.
+  #
+  # /etc/shadow lives on the container's ephemeral layer, so activation
+  # creates the account on every pod start and reads the file then. A
+  # missing file only logs "password file ... does not exist" and leaves
+  # the account without a password, as before. Rotating the Secret takes
+  # effect with the next pod start.
+  users.users.${linuxUser} = {
+    uid = 1000;
+    hashedPasswordFile = "/var/lib/login-password/hash";
+  };
 
   # --- Weight and dead ends ------------------------------------------------
 
@@ -138,8 +154,12 @@
     # this pod deliberately does without.)
     programs."sops-age".enable = lib.mkForce false;
     # swayidle's AC probe finds no /sys/class/power_supply entry, takes the
-    # battery branch, and would swaylock an account with no password after
-    # 5 minutes — then ask logind to suspend srv8 after 10.
+    # battery branch, locks after 5 minutes and asks logind to suspend the
+    # node after 10. Even with a password on the account (see
+    # hashedPasswordFile above) an idle lock buys nothing here: both ways in
+    # authenticate before they show a pixel, and a lock that fires while
+    # nobody is connected only adds a second prompt to every reconnect.
+    # Super+Escape still locks by hand; it needs the password to get back.
     services.swayidle.enable = lib.mkForce false;
     programs.swaylock.enable = lib.mkForce false;
     # Output hotplug does not exist on a headless output; kanshi
