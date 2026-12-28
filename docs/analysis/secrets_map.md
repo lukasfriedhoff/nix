@@ -39,6 +39,9 @@ secrets/profiles/
 │   ├── desktops/
 │   │   ├── common/ssh/                  [tux, tab, lenovo]
 │   │   │   (desktop SSH identities used by personal machines)
+│   │   ├── common/sunshine/             [tux, tab, lenovo]
+│   │   │   └── web-credentials.netrc    (Sunshine web UI/API login, netrc format, binary sops;
+│   │   │                                 consumed by lukasf.moonlightAutopair)
 │   │   ├── tux-h4xx-01/                 [tux]
 │   │   │   ├── ceph/
 │   │   │   ├── ssh/                     [tux, tab] (ssh rule applies)
@@ -112,6 +115,7 @@ secrets/profiles/
 
 ## Host-specific notes
 - **Ceph on `tux-h4xx-01`**: historical — the Ceph modules have been removed from the nix repo. The client keyring under `secrets/profiles/personal/desktops/tux-h4xx-01/ceph/` (and the cluster material under `personal/servers/ceph/<fsid>/`) still exists in nix-secrets but is no longer consumed by any module.
+- **Sunshine web credentials**: `personal/desktops/common/sunshine/web-credentials.netrc` holds the same login as the `sunshine-web-credentials` Kubernetes Secret in flux-cluster (which stays the copy the pod reads). One line per host: `machine <address> login <user> password <password>`. Recipients are the personal desktops only — a desktop that enables `lukasf.moonlightAutopair` without being a recipient fails sops activation. Rotate both copies together.
 - **`testingrke2` lab**: each VM has an independent host Age key and management key. The three encrypted `rke2-token.txt` files contain the same cluster token in independent SOPS envelopes. Only `testingrke2-01` receives the Flux bootstrap token and Flux SOPS key because it owns the bootstrap unit.
 
 ## Authelia test user lookup
