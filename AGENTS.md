@@ -317,7 +317,8 @@ nix flake check                                # runs all checks including tests
 nix build .#checks.x86_64-linux.<test-name>    # one test
 ```
 
-Current tests: `pipewire-stack`, `nix-gc-roots-cleaner`, `nix-registry`, and
+Current tests: `pipewire-stack`, `nix-gc-roots-cleaner`, `nix-registry`,
+`desktop-fonts`, and
 (x86_64-linux only) `homelab-rke2-module`, `shadow-client-appimage`,
 `icarus-mod-manager`, `selkies-desktop-image`. On aarch64-darwin, `nix flake
 check` additionally evaluates `work-mbp-01-eval`.

@@ -42,22 +42,36 @@ In practice it does not look or behave like the workstations it is meant to stan
 3. **Applications** — `desktop.personalWorkstation.session` holds what tux and lenovo
    duplicated (Nextcloud client unit, herdr, uinput access). The host adds the GNOME-layer
    applications it lacks without enabling the GNOME session itself.
-4. **Session lifecycle** — the session target follows the compositor unit, Sunshine follows
-   the portal and PipeWire, and its name and state directory are pinned.
-5. **Password** — `lukasf.loginPasswordFile`: a oneshot applies a crypt(3) hash from a mounted
-   file with `chpasswd -e`; absent file, no change.
+4. **Session lifecycle** — `sway-session.target` is stopped whenever the compositor unit goes
+   down, so both streamers, the portals and the shell restart against the new compositor.
+   Sunshine is ordered after and `PartOf` the portals, PipeWire and pipewire-pulse, restarts
+   always, and pipewire-pulse is pulled back in by every PipeWire start. Its name is pinned
+   (`lukasf.sunshine.serverName`); pairing state already lives in `~/.config/sunshine` on the
+   home volume and is left where it is.
+5. **Findings from the live pod (2026-12-28)** — PipeWire's X11 bell module is switched off
+   (it segfaulted the daemon when Xwayland idled out); the encoder is named (`vulkan`) so the
+   nvenc probe no longer kills xdg-desktop-portal-wlr; gammastep is really off
+   (`desktop.sway.nightLight`); the output follows the Moonlight client's mode
+   (`lukasf.sunshine.swayOutputMode`).
+6. **Password** — `users.users.<user>.hashedPasswordFile = /var/lib/login-password/hash`, a
+   mounted Kubernetes Secret (key `hash`, one crypt(3) line). `/etc/shadow` is on the
+   container's ephemeral layer, so activation creates the account at every pod start and reads
+   the file then; a missing file only warns. No oneshot is needed.
+7. **Image pipeline** — the push step writes the archive to a file after a free-space check
+   instead of piping it into skopeo, and pushes that cannot affect the image skip the job.
 
 ## Files Affected
 
 - `flake.nix` - `mkUnstableHostWith`, `cloud-desktop` on the unstable set
 - `hosts/personal/cloud-desktop/{configuration,container}.nix` - shell, applications,
-  lifecycle, password file, sleep targets masked
+  lifecycle, password file, sleep targets masked, PipeWire and encoder fixes
 - `hosts/personal/{tux-h4xx-01,lenovo-h4xx-03}/configuration.nix` - use the shared modules
 - `modules/features/desktop/fonts/nixos.nix` - new
 - `modules/features/desktop/personal-workstation/{nixos,home}.nix` - `session` option
-- `modules/features/login-password-file/nixos.nix` - new
-- `modules/features/sunshine/nixos.nix` - `serverName`, `stateDir`, restart propagation
-- `nix/tests.nix` - `desktop-fonts`, `login-password-file`
+- `modules/features/desktop/sway/{nixos,home}.nix` - `nightLight` option
+- `modules/features/sunshine/nixos.nix` - `serverName`, `swayOutputMode`, restart propagation
+- `nix/tests.nix` - `desktop-fonts`
+- `.forgejo/workflows/cloud-desktop-image.yml` - archive to a file, space check, paths-ignore
 
 ## Risks & Considerations
 
@@ -69,3 +83,9 @@ In practice it does not look or behave like the workstations it is meant to stan
   setting one, and it makes the Selkies and Moonlight logins the boundary for node access.
 - tux and lenovo gain system-level font packages and move three duplicated blocks into a
   module. They are rebuilt by hand; nothing changes until then.
+- The Vulkan encoder is right for srv4's GPU. On a node without a render node Sunshine drops
+  it after a failed validation and walks the remaining encoders (nvenc probe included) down
+  to libx264, i.e. the pre-change behaviour.
+- The image push needs about 45 GB on the runner's dind volume at its peak (closure plus
+  archive). The 60 Gi volume does not reliably have that; the job now says so instead of
+  hanging.

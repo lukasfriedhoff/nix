@@ -1,26 +1,32 @@
 # Implementation Tasks
 
 ## Phase 1: Release set and shell
-- [ ] `mkUnstableHostWith`; `cloud-desktop` on the unstable set without the GNOME layer
-- [ ] `desktop.sway.shell = "noctalia"` on `cloud-desktop`
+- [x] `mkUnstableHostWith`; `cloud-desktop` on the unstable set without the GNOME layer
+- [x] `desktop.sway.shell = "noctalia"` on `cloud-desktop`; sleep targets masked
 
 ## Phase 2: Fonts
-- [ ] `desktop.fonts` module, enabled on tux, lenovo and `cloud-desktop`
-- [ ] `desktop-fonts` test
+- [x] `desktop.fonts` module, enabled on tux, lenovo and `cloud-desktop`
+- [x] `desktop-fonts` VM test (built and passed locally)
 
 ## Phase 3: Applications
-- [ ] `desktop.personalWorkstation.session`, used by tux, lenovo and `cloud-desktop`
-- [ ] GNOME-layer applications and tux-only extras on `cloud-desktop`
+- [x] `desktop.personalWorkstation.session`, used by tux, lenovo and `cloud-desktop`
+- [x] GNOME-layer applications and tux-only extras on `cloud-desktop`
 
 ## Phase 4: Session stability
-- [ ] Session target follows `sway-headless`; sleep targets masked
-- [ ] `lukasf.sunshine.serverName` / `stateDir`; Sunshine follows the portal and PipeWire
+- [x] Session target follows `sway-headless`
+- [x] `lukasf.sunshine.serverName`; Sunshine follows the portals, PipeWire and pipewire-pulse
+- [x] PipeWire X11 bell off; encoder named; gammastep off via `desktop.sway.nightLight`
+- [x] `lukasf.sunshine.swayOutputMode` (output follows the Moonlight client)
 
 ## Phase 5: Password
-- [ ] `lukasf.loginPasswordFile` module and `login-password-file` test
-- [ ] Enabled on `cloud-desktop`
+- [x] `hashedPasswordFile = /var/lib/login-password/hash` on `cloud-desktop`
 
-## Phase 6: Rollout (outside this repo)
+## Phase 6: Image pipeline
+- [x] Push from a file with a free-space check; `paths-ignore`
+- [ ] One green run of `cloud-desktop-image` (needs space on the runner volume)
+
+## Phase 7: Rollout (outside this repo)
 - [ ] flux-apps: mount the password-hash Secret at `/var/lib/login-password`
 - [ ] Remove the home-volume overrides once the new image runs
-- [ ] Check Noctalia, fonts and both streamers on the live pod
+- [ ] On the live pod: Noctalia on the headless output, fonts, both streamers, a PipeWire
+      restart and a Sway restart with a Moonlight client attached, client-sized output
