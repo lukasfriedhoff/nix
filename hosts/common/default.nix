@@ -66,6 +66,16 @@ in
       # shared default below points at the testing instance; a plain
       # assignment outranks that mkDefault without disturbing the servers.
       lukasf.atticCache.serverUrl = "https://attic.h4xx.io";
+
+      # Forgejo's built-in SSH server (git.h4xx.io:2222, reached through srv9;
+      # see resources/ssh/hosts/personal.nix). Pinned so a fresh desktop can
+      # clone over SSH non-interactively. Fingerprint
+      # SHA256:esvHpz0qpj0TmFl0gE6CYY/6Nmn4C0wdIuMF1qgsUbA, checked against
+      # /var/lib/gitea/ssh/gitea.rsa.pub in the forgejo pod on 2026-12-28.
+      shared.ssh.knownHosts.forgejo = {
+        hostNames = [ "[git.h4xx.io]:2222" ];
+        publicKey = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQDLYLRy2tIwkhEwNAAiIMkJrdmcNvaIY8Ij4nU9gQVRFhRDIerQGh9WYPXns3MLfXp9jqd/I0bKNGyL27SuFlMOXXqFslJq/Qwdxj92fp+jWKDpqrD77L0+2uF5Rj53hW2LA71z/a/pO7FZWB6LxSL3RRO3DqqHx/y0xif9yy9DtrmBxiFGz006TMDDQ6vmHlowhcJ8nSCjECM9DBXUts1W7+TG3iGFCIB53yDwLHeRKe3gi/njifm7Xiz3zFCmvyDWSkvV7R+08sonQpZ611QlCU7vct3e442hDnSz+ivGvCEHMm5tAQG9VHceECwoolK3vvQi4NjeyOVKDmtcJtuSU4lXlk+5Esfvhx3RLo4AJ7wZ+UKMzVIL7mm8w9lQ2WHhc6HQWKy8XS49ADpsxVAo6cZVRz4PiMDxnbc0h6axzV8m5Ayo4Gu/e47A9LxV/+Cb6oHSFlQo+13oKPBzedUSGvlAr6aosvUHcUgKBaA62aWagvJPb+QZHUbqHHDHcBjO4i/JkIOKfRGtKwkKYBQIJLWemuBKCuBXLeyHdVjsSx4NPjwDWQr6KncLEkDNcxHSp2DrWOkiyVKmXFBCNGV7q7fPPpZ98lfkQTYpFqOelxTOTyrF8AKtz6qVDS3JBtlP3lhPfXhFfdyhXCeB6OQpLklS9frN9SoQdsYZi6r9VQ==";
+      };
     })
     (lib.mkIf desktopDefaults {
       sops.age.keyFile = lib.mkDefault "/home/lukasf/.config/sops/age/keys.txt";
