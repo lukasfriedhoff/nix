@@ -339,7 +339,13 @@ in
         };
 
         systemd.services.${userServiceName} = {
-          wants = lib.mkForce [ "${peerServiceName}.service" ];
+          # The peer is declared without an endpoint (it is a dyndns name,
+          # resolved and pinned by the refresh script), so every start must
+          # run a refresh or the tunnel comes up with nowhere to send to.
+          wants = lib.mkForce [
+            "${peerServiceName}.service"
+            "${refreshServiceName}.service"
+          ];
           after = lib.mkForce [ "network-pre.target" ];
           wantedBy = lib.mkIf cfg.userUnit.enable (lib.mkForce [ ]);
           unitConfig = {
@@ -378,7 +384,10 @@ in
           unitConfig.ConditionPathExists = "/sys/class/net/${iface}";
         };
 
-        systemd.timers.${refreshServiceName} = lib.mkIf (!cfg.userUnit.enable) {
+        # Also on user-unit hosts: the refresh exits early while the
+        # interface is down (unless autoRestart), so the timer never brings a
+        # stopped tunnel back, and a started one keeps following the dyndns.
+        systemd.timers.${refreshServiceName} = {
           wantedBy = [ "timers.target" ];
           timerConfig = {
             Unit = "${refreshServiceName}.service";
