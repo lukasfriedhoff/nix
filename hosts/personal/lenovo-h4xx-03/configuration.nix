@@ -17,6 +17,11 @@
 
   networking.hostName = "lenovo-h4xx-03";
 
+  # NetworkManager is the only DHCP client. nixos-facter sets useDHCP on every
+  # detected NIC, which would start dhcpcd next to it: the two then fight over
+  # the same addresses and default routes.
+  networking.dhcpcd.enable = false;
+
   # Keep the system decryption key on the root filesystem so setupSecrets does
   # not depend on /home being mounted during early boot.
   sops.age.keyFile = "/var/lib/sops-nix/age/keys.txt";
