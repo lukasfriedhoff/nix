@@ -5,6 +5,7 @@
 # (flake.nix) and shipped as an OCI image via the cloud-desktop-image
 # package; container.nix carries the pod overrides.
 {
+  lib,
   linuxUser,
   pkgs,
   ...
@@ -126,6 +127,55 @@
     # What tux and lenovo run next to Sway: Nextcloud client, herdr.
     session.enable = true;
   };
+
+  # --- Applications the workstations get from their GNOME layer -----------
+  #
+  # tux and lenovo run Sway next to a full GNOME install, and a good part of
+  # what is used inside Sway comes from that layer. The GNOME session itself
+  # (shell, GDM, settings daemon) and its hardware services (NetworkManager,
+  # bluetooth, udisks, upower, fwupd, printing) stay out: in a privileged
+  # pod they would act on the node.
+  programs.firefox = {
+    enable = true;
+    package = pkgs.firefox-bin;
+  };
+  services.gnome = {
+    # Nautilus, Loupe, Papers, text editor, calculator, system monitor, ...
+    core-apps.enable = true;
+    # Secret service for the Nextcloud client and Evolution. Nobody logs in,
+    # so the keyring is not unlocked by PAM; it asks on first use.
+    gnome-keyring.enable = true;
+    evolution-data-server.enable = true;
+  };
+  # Trash and network locations in Nautilus.
+  services.gvfs.enable = true;
+  environment.gnome.excludePackages = [
+    pkgs.gnome-disk-utility # the pod sees the node's block devices
+    pkgs.simple-scan # no scanner
+    pkgs.snapshot # no camera
+  ];
+  programs.gnupg.agent = {
+    enable = true;
+    enableSSHSupport = true;
+  };
+  environment.variables.EDITOR = lib.mkForce "vim";
+  environment.systemPackages = [
+    pkgs.vim
+    pkgs.wget
+    pkgs.gnome-terminal
+    # Icon theme GTK applications fall back to (tab installs it by hand).
+    pkgs.adwaita-icon-theme
+    pkgs.xdg-user-dirs
+    # Dropped with the minimal container profile.
+    pkgs.rsync
+    pkgs.strace
+    # From the gaming module, which is off here; the chat client is not a game.
+    pkgs.discord
+    # tux only.
+    pkgs.mumble
+  ];
+  # tux only: Kubernetes desktop UI.
+  home-manager.users.${linuxUser}.programs.headlamp.enable = true;
 
   lukasf.selkies = {
     enable = true;
