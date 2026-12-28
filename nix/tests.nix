@@ -508,6 +508,14 @@
               assert clients() == '["client"]', clients()
               assert client.succeed(f"{journal} | grep -c 'paired as client'").strip() == "2"
 
+          with subtest("a client the host forgot is paired again"):
+              server.succeed(
+                  f"{api}/api/clients/unpair-all -X POST -H 'Content-Type: application/json' -d '{{}}'"
+              )
+              assert clients() == "[]", clients()
+              client.succeed(run)
+              assert clients() == '["client"]', clients()
+
           with subtest("an unreachable host is not an error"):
               server.succeed("systemctl stop sunshine.service")
               client.succeed(run)
