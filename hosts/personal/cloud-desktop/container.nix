@@ -142,10 +142,10 @@
     # 5 minutes — then ask logind to suspend srv8 after 10.
     services.swayidle.enable = lib.mkForce false;
     programs.swaylock.enable = lib.mkForce false;
-    # Output hotplug and gamma control do not exist on a headless output;
-    # both restart-loop into failed units.
+    # Output hotplug does not exist on a headless output; kanshi
+    # restart-loops into a failed unit. (The night light is off through
+    # desktop.sway.nightLight below.)
     services.kanshi.enable = lib.mkForce false;
-    services.gammastep.enable = lib.mkForce false;
     # Harvesting cluster-admin kubeconfigs over SSH from a browser-reachable
     # pod is not a thing we want; kubectl itself stays.
     programs.kubeconfig.refreshOnActivation = lib.mkForce false;
@@ -155,6 +155,22 @@
     # hardcoded 1280x720 with no mode set anywhere.
     wayland.windowManager.sway.config.output."HEADLESS-1".resolution = "1920x1080";
   };
+
+  # No gamma control on a headless output. This used to be
+  # services.gammastep.enable = false in the Home Manager block above, which
+  # never matched: the Sway module defines its own gammastep unit, and that
+  # one kept running and logged "Zero outputs support gamma adjustment"
+  # every five seconds.
+  desktop.sway.nightLight.enable = false;
+
+  # PipeWire's X11 bell module connects to Xwayland, which Sway starts on
+  # demand and which exits again when its last client leaves. The lost
+  # connection is a fatal Xlib I/O error inside the PipeWire daemon: it
+  # segfaulted about ten seconds after every Sunshine start, taking the
+  # capture stream and the audio of the session with it. Nothing here needs
+  # the X11 bell as a sound.
+  services.pipewire.extraConfig.pipewire."10-no-x11-bell"."context.properties"."module.x11.bell" =
+    false;
 
   # mesa ships radeonsi_drv_video for srv8's Renoir; add the Intel stack so
   # the same image also hardware-encodes when scheduled on srv2.

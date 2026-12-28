@@ -454,7 +454,11 @@ in
 
         # Night light for the Sway session (GNOME keeps its own). Central
         # European coordinates; precision is irrelevant for color temperature.
-        systemd.user.services.gammastep = swaySessionService "gammastep" "${lib.getExe pkgs.gammastep} -l 50.1:8.7 -t 6500:4200";
+        # A plain unit, not services.gammastep: hosts switch it off through
+        # desktop.sway.nightLight (a headless output has no gamma control).
+        systemd.user.services.gammastep = lib.mkIf (osConfig.desktop.sway.nightLight.enable or true) (
+          swaySessionService "gammastep" "${lib.getExe pkgs.gammastep} -l 50.1:8.7 -t 6500:4200"
+        );
 
         systemd.user.services.workspace-autoname = swaySessionService "workspace autoname" "${autonamePython}/bin/python ${autonameScript}";
 
