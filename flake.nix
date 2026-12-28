@@ -431,10 +431,11 @@
 
           mkNixosHost = mkNixosHostWith nixpkgs;
 
-          # GNOME desktop on nixos-unstable. Modules see the unstable inputs
-          # under their usual names, so e.g. the nix registry matches the host.
-          mkUnstableDesktopHost =
-            profile: extraModules:
+          # Desktop on nixos-unstable with the given default layer. Modules see
+          # the unstable inputs under their usual names, so e.g. the nix
+          # registry matches the host.
+          mkUnstableHostWith =
+            defaults: profile: extraModules:
             let
               unstableInputs = inputs // {
                 nixpkgs = inputs.nixos-unstable;
@@ -454,7 +455,7 @@
                   unstableInputs.stylix.nixosModules.stylix
                   unstableInputs.home-manager.nixosModules.home-manager
                 ]
-                ++ gnomeDesktopDefaults
+                ++ defaults
                 ++ [
                   (mkDesktopHome profile [ unstableInputs.stylix.homeModules.stylix ])
                   (
@@ -471,6 +472,9 @@
                 ]
                 ++ extraModules;
             };
+
+          # GNOME (GDM offers Sway next to it) with the laptop defaults.
+          mkUnstableDesktopHost = mkUnstableHostWith gnomeDesktopDefaults;
 
           mkHomelabHost =
             host:
@@ -505,13 +509,12 @@
             )
           ];
 
-          cloudDesktopModules = baseDesktopModules ++ [
+          # No GNOME/GDM/laptop layer: the session is headless Sway in a pod.
+          # container.nix imports the docker-image profile from the host's
+          # own nixpkgs (modulesPath).
+          cloudDesktopModules = [
             ./hosts/personal/cloud-desktop/configuration.nix
-            "${nixpkgs}/nixos/modules/virtualisation/docker-image.nix"
             ./hosts/personal/cloud-desktop/container.nix
-            (mkDesktopHome "tux" [
-              stylix.homeModules.stylix
-            ])
           ];
         in
         {
@@ -530,7 +533,10 @@
 
             virtual-05-container = mkNixosHost "tux" virtual05ContainerModules;
 
-            cloud-desktop = mkNixosHost "tux" cloudDesktopModules;
+            # On nixos-unstable like tux and lenovo, whose Sway session it
+            # mirrors: the Noctalia shell and herdr need Home Manager options
+            # the stable release does not have.
+            cloud-desktop = mkUnstableHostWith baseDesktopDefaults "tux" cloudDesktopModules;
 
             tux-h4xx-01 = mkUnstableDesktopHost "tux" [
               ./hosts/personal/tux-h4xx-01/configuration.nix

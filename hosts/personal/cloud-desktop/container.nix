@@ -13,9 +13,12 @@
   lib,
   pkgs,
   linuxUser,
+  modulesPath,
   ...
 }:
 {
+  imports = [ (modulesPath + "/virtualisation/docker-image.nix") ];
+
   boot.loader.systemd-boot.enable = lib.mkForce false;
   boot.loader.efi.canTouchEfiVariables = lib.mkForce false;
   networking.useHostResolvConf = lib.mkForce false;
@@ -60,6 +63,13 @@
   # Before=sysinit.target makes its failure block the whole boot.
   systemd.services.nix-channel-init.enable = lib.mkForce false;
 
+  # logind's sleep verbs write the NODE's /sys/power/state from in here.
+  # swayidle (below) was the only caller with Waybar; Noctalia's session
+  # menu offers suspend to anyone holding the mouse.
+  systemd.targets = lib.genAttrs [ "sleep" "suspend" "hibernate" "hybrid-sleep" ] (_: {
+    enable = false;
+  });
+
   # kubelet owns this pod's OOM policy.
   systemd.oomd.enable = lib.mkForce false;
 
@@ -83,12 +93,12 @@
   # caps are gated on networkmanager.enable (false here). Audit=no because
   # a privileged pod has CAP_AUDIT_READ and would ingest the NODE's audit
   # stream.
-  services.journald.storage = "volatile";
-  services.journald.extraConfig = ''
-    RuntimeMaxUse=64M
-    RuntimeKeepFree=64M
-    Audit=no
-  '';
+  services.journald.settings.Journal = {
+    Storage = "volatile";
+    RuntimeMaxUse = "64M";
+    RuntimeKeepFree = "64M";
+    Audit = "no";
+  };
 
   systemd.tmpfiles.rules = [
     # Home Manager picks $XDG_STATE_HOME/nix/profiles when it exists, which

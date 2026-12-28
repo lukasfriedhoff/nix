@@ -1,8 +1,9 @@
-# The personal desktop as a Kubernetes-streamed container: the real Sway
-# session with the full Home Manager profile and stylix theming (the "tux"
-# desktop identity), running on the wlroots headless backend and captured
-# by Selkies over Wayland. Built as an OCI image via the
-# cloud-desktop-image package; container.nix carries the pod overrides.
+# The personal desktop as a Kubernetes-streamed container: the Sway session
+# tux and lenovo run (Noctalia shell, full Home Manager profile, stylix
+# theming, the "tux" identity) on the wlroots headless backend, streamed by
+# Selkies and Sunshine. Built on the same unstable set as those two hosts
+# (flake.nix) and shipped as an OCI image via the cloud-desktop-image
+# package; container.nix carries the pod overrides.
 {
   linuxUser,
   pkgs,
@@ -30,7 +31,7 @@
   };
 
   # The real daily-driver session: Sway with the user's full HM config
-  # (waybar, wofi, the shared tiling bindings), running on the wlroots
+  # (Noctalia, the shared tiling bindings), running on the wlroots
   # headless backend as a lingering user service — no seat, no DM.
   #
   # Sway is its own compositor and both streamers are its clients: Selkies
@@ -42,7 +43,12 @@
   # "Sway nested in Selkies' compositor" layout (lukasf.selkies.wayland.nested):
   # that one is only needed with a GPU, where wlroots cannot import
   # pixelflux's dmabufs. In software mode (Pixman) direct capture works.
-  desktop.sway.enable = true;
+  desktop.sway = {
+    enable = true;
+    # The shell tux and lenovo run; needs the unstable Home Manager this
+    # host is built with (see flake.nix).
+    shell = "noctalia";
+  };
   # stylix's fonts (Fira Code for Alacritty, Cantarell for the UI) are only
   # in Home Manager's packages, and fontconfig does not search that profile
   # here (stylix.targets.fontconfig is off). Without them Alacritty fell back
