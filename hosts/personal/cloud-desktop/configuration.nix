@@ -49,14 +49,11 @@
     # host is built with (see flake.nix).
     shell = "noctalia";
   };
-  # stylix's fonts (Fira Code for Alacritty, Cantarell for the UI) are only
-  # in Home Manager's packages, and fontconfig does not search that profile
-  # here (stylix.targets.fontconfig is off). Without them Alacritty fell back
-  # to proportional DejaVu Sans in monospace cells: "l s", "hushl ogi n".
-  fonts.packages = [
-    pkgs.fira-code
-    pkgs.cantarell-fonts
-  ];
+  # No GNOME, no X server and no login session here, so none of the routes
+  # that bring fonts to tux and lenovo exist; this is the shared set as
+  # system fonts. (Alacritty once fell back to proportional DejaVu Sans in
+  # monospace cells for lack of Fira Code: "l s", "hushl ogi n".)
+  desktop.fonts.enable = true;
   systemd.user.services.sway-headless = {
     description = "Headless Sway session for Selkies and Sunshine streaming";
     wantedBy = [ "default.target" ];

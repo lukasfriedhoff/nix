@@ -43,6 +43,9 @@
     wireguardAddress = "10.1.90.5/24";
   };
 
+  # One font definition for the workstations and the streamed cloud-desktop.
+  desktop.fonts.enable = true;
+
   # Sway session next to GNOME (GDM offers both); bindings mirror AeroSpace.
   desktop.sway = {
     enable = true;
