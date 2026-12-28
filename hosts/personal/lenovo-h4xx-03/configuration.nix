@@ -2,6 +2,7 @@
   config,
   inputs,
   lib,
+  pkgs,
   secrets,
   ...
 }:
@@ -56,6 +57,7 @@
   desktop.gaming.defaultRenderer = "nvidia";
 
   lukasf.kvm.enable = true;
+  lukasf.huggingface.enable = true;
 
   # Same rule as tux: on a congress network nothing may connect in, SSH
   # included. The domain covers the wired ports, which have no name.
@@ -65,7 +67,20 @@
     domains = [ "congress.ccc.de" ];
   };
 
+  # Local k3d clusters and the rest of tux's dev tooling.
+  virtualisation = {
+    docker.enable = true;
+    podman.dockerCompat = lib.mkForce false;
+  };
+
+  environment.systemPackages = with pkgs; [
+    k3d
+    mumble
+  ];
+
   users.users.lukasf.extraGroups = lib.mkAfter [
+    "docker"
+    "gamemode"
     "input"
     "libvirtd"
     "kvm"
@@ -87,6 +102,10 @@
   # The session pieces tux runs next to Sway. Display, gaming and Mac-tunnel
   # settings stay on tux: they describe its screens and its hardware.
   home-manager.users.lukasf = {
+    # Kubernetes desktop UI. Electron, so it is opt-in per host rather than
+    # part of the CLI bundle in modules/features/devops/kubectl.
+    programs.headlamp.enable = true;
+
     # A user unit rather than ~/.config/autostart, so it starts in Sway and
     # GNOME alike and comes back after a crash.
     services.nextcloud-client = {
