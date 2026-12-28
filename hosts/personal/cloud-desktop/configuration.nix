@@ -115,6 +115,12 @@
         echo "no wayland socket appeared; not starting the session target" >&2
         exit 1
       '';
+      # Sway gone means every client of the session is attached to
+      # nothing. Take the session target down with it, on a crash as on a
+      # stop, so that the units bound to it (both streamers, the portals,
+      # the shell) stop here and start fresh when ExecStartPost raises the
+      # target again.
+      ExecStopPost = "-${pkgs.systemd}/bin/systemctl --user stop sway-session.target";
       Restart = "always";
       RestartSec = 5;
     };
@@ -191,13 +197,24 @@
 
   # Moonlight's way into the same session. Reached on srv4's hostPorts as
   # sunshine.lab.h4xx.io (static record on the routers' DNS, LAN/WireGuard
-  # only), web UI on 47990 included. Encoder: auto — VA-API on srv4's GPU,
-  # libx264 when the pod has no render node.
+  # only), web UI on 47990 included.
   lukasf.sunshine = {
     enable = true;
     headless.enable = false;
     portal.enable = true;
     containerInput.enable = true;
+    # The default is the hostname, i.e. the pod name of the day.
+    serverName = "cloud-desktop";
+    # HEADLESS-1 takes the Moonlight client's size while it streams and
+    # goes back to the pinned 1920x1080 afterwards.
+    swayOutputMode.enable = true;
+    # srv4's RX 7900 XTX encodes through Vulkan (RADV: H.264, HEVC, AV1).
+    # Left to auto-detection Sunshine tries nvenc first on every start and
+    # connect; that probe's portal stream fails negotiation and takes
+    # xdg-desktop-portal-wlr down with it. Naming the encoder skips the
+    # probe. Should Vulkan fail validation (no render node), Sunshine drops
+    # it and walks the remaining encoders as before, ending at libx264.
+    settings.encoder = "vulkan";
     # Mounted from the sunshine-web-credentials Secret (flux-apps).
     credentialsDir = "/var/lib/sunshine-credentials";
     # Sunshine's CSRF check only knows localhost; without this every POST
