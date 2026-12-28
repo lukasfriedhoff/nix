@@ -131,7 +131,11 @@ jobs:
           hash="$(basename "$out" | cut -c1-8)"
           # ^out: skopeo has a man output too, and --print-out-paths lists both
           # (same trap as openssh in ci.yml).
-          skopeo="$(nix build --no-link --print-out-paths "$BOOTSTRAP_NIXPKGS#skopeo^out")/bin/skopeo"
+          # GC roots live in the shared ci-nix-store volume: ci.yml's promote job
+          # runs nix-collect-garbage on the same store and deleted the image's
+          # paths mid-stream in run 1520. The push step removes them again.
+          mkdir -p /nix/var/nix/gcroots/cloud-desktop-image
+          skopeo="$(nix build --out-link /nix/var/nix/gcroots/cloud-desktop-image/skopeo --print-out-paths "$BOOTSTRAP_NIXPKGS#skopeo^out")/bin/skopeo"
           echo "$skopeo" > /tmp/skopeo-path
           # A missing repository is fine (first image); any other failure -
           # bad robot credentials above all - must not read as "not there yet"
@@ -192,7 +196,8 @@ jobs:
             echo "$IMAGE:$TAG appeared in Harbor meanwhile - not pushing again"
             exit 0
           fi
-          stream="$(nix build --no-link --print-out-paths .#packages.x86_64-linux.cloud-desktop-image)"
+          trap 'rm -rf /nix/var/nix/gcroots/cloud-desktop-image' EXIT
+          stream="$(nix build --out-link /nix/var/nix/gcroots/cloud-desktop-image/stream --print-out-paths .#packages.x86_64-linux.cloud-desktop-image)"
           # The nixos/nix container ships no /etc/containers/policy.json, and
           # skopeo refuses to copy without a trust policy (run 1512).
           printf '%s\n' '{"default":[{"type":"insecureAcceptAnything"}]}' > /tmp/skopeo-policy.json
