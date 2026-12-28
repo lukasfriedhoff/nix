@@ -179,6 +179,9 @@ jobs:
           HARBOR_USER: ${{ secrets.HARBOR_ROBOT_NAME }}
           HARBOR_PASS: ${{ secrets.HARBOR_ROBOT_SECRET }}
           TAG: ${{ steps.tag.outputs.tag }}
+        shell: bash
+        # a push that stops making progress must not eat the whole job budget
+        timeout-minutes: 90
         run: |
           set -eu
           skopeo="$(cat /tmp/skopeo-path)"
@@ -190,9 +193,15 @@ jobs:
             exit 0
           fi
           stream="$(nix build --no-link --print-out-paths .#packages.x86_64-linux.cloud-desktop-image)"
+          # The nixos/nix container ships no /etc/containers/policy.json, and
+          # skopeo refuses to copy without a trust policy (run 1512).
+          printf '%s\n' '{"default":[{"type":"insecureAcceptAnything"}]}' > /tmp/skopeo-policy.json
           # The stream script writes the docker-archive to stdout: no 24 GB
-          # tarball on the runner's disk.
+          # tarball on the runner's disk. Without pipefail a dying skopeo
+          # leaves the stream blocked until the job timeout (run 1512).
+          set -o pipefail
           "$stream" | "$skopeo" copy --retry-times 3 \
+            --policy /tmp/skopeo-policy.json \
             --dest-creds "$HARBOR_USER:$HARBOR_PASS" \
             docker-archive:/dev/stdin "docker://$IMAGE:$TAG"
           echo "pushed $IMAGE:$TAG"
