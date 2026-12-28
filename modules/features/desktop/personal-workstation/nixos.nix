@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  linuxUser ? "lukasf",
   secrets ? { },
   ...
 }:
@@ -25,6 +26,12 @@ in
       description = "WireGuard homelab address (CIDR) for this workstation.";
     };
 
+    session.enable = lib.mkEnableOption ''
+      the session pieces the Sway workstations share: the Nextcloud sync
+      client as a user unit, the herdr terminal multiplexer (both in
+      ./home.nix) and access to /dev/uinput for the user. herdr needs a
+      Home Manager release that has programs.herdr
+    '';
   };
 
   config = lib.mkIf cfg.enable (
@@ -75,6 +82,13 @@ in
           "d /var/lib/sops-nix/ssh 0700 root root -"
         ];
       }
+      (lib.mkIf cfg.session.enable {
+        users.users.${linuxUser}.extraGroups = lib.mkAfter [ "input" ];
+        boot.kernelModules = [ "uinput" ];
+        services.udev.extraRules = ''
+          KERNEL=="uinput", MODE="0660", GROUP="input"
+        '';
+      })
       (lib.mkIf (cfg.wireguardAddress != null && hasWireguardKey) {
         desktop.wireguardHomelab = {
           enable = true;

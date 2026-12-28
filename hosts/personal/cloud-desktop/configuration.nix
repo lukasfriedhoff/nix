@@ -121,7 +121,11 @@
 
   # App stack only: no wireguardAddress, so the workstation module wires no
   # VPN; container.nix trims the rest that cannot run in a pod.
-  desktop.personalWorkstation.enable = true;
+  desktop.personalWorkstation = {
+    enable = true;
+    # What tux and lenovo run next to Sway: Nextcloud client, herdr.
+    session.enable = true;
+  };
 
   lukasf.selkies = {
     enable = true;
