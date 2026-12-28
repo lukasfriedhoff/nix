@@ -21,6 +21,11 @@ let
   # ~/git checkout: the work Mac consumes nix-secrets as an input and has no
   # local clone (and workmac deliberately cannot read that repo anyway).
   secondBrainTokenFile = "${secrets.profileShared}/forgejo/second-brain-token.yaml";
+  # Personal systems: the Forgejo CI token, also read from the nix-secrets
+  # input so the helper does not need a ~/git/.../nix-secrets checkout
+  # (missing on fresh machines, where git then fell back to an askpass
+  # prompt that looked like a hung clone).
+  forgejoTokenFile = "${secrets.profileShared}/forgejo/ci-token.yaml";
   # Credential helpers are also invoked by GUI clients that never source the
   # login shell, so the age key cannot be left to home.sessionVariables.
   ageKeyFile = "${config.xdg.configHome}/sops/age/keys.txt";
@@ -63,7 +68,8 @@ in
 
           # Forgejo (git.h4xx.io) is the primary git host; only HTTPS is
           # exposed (SSH 2222 is ClusterIP-only). The helper decrypts the
-          # token from nix-secrets via sops at use time - nothing on disk.
+          # token from the nix-secrets input via sops at use time - nothing
+          # on disk in plaintext.
           #
           # Personal systems only. On a work system this host-wide section
           # would ALSO match the second-brain URL below (git applies every
@@ -132,10 +138,15 @@ in
         text = ''
           #!/bin/sh
           # git credential helper for git.h4xx.io (Forgejo primary).
-          # Decrypts the token from nix-secrets via sops at use time.
+          # Decrypts the token from the nix-secrets input via sops at use
+          # time; nothing is written to disk in plaintext. Uses this
+          # profile's sops/yq rather than `nix run`, which needs network and
+          # can hang inside a helper.
           [ "$1" = "get" ] || exit 0
-          tok=$(nix run nixpkgs#sops -- -d "$HOME/git/lukasfriedhoff/nix-secrets/secrets/profiles/personal/shared/forgejo/ci-token.yaml" 2>/dev/null \
-            | nix run nixpkgs#yq-go -- eval '.forgejo.ci_token' -)
+          [ -r "${forgejoTokenFile}" ] || exit 0
+          export SOPS_AGE_KEY_FILE="''${SOPS_AGE_KEY_FILE:-${ageKeyFile}}"
+          tok=$(${lib.getExe pkgs.sops} -d "${forgejoTokenFile}" 2>/dev/null \
+            | ${lib.getExe pkgs.yq-go} eval '.forgejo.ci_token' - 2>/dev/null)
           # Stay silent rather than handing git an empty password: a blank
           # credential is cached as a failed attempt and stops git from
           # consulting any more specific helper.
