@@ -70,6 +70,64 @@ let
       echo "sunshine: no credentials in $d, keeping the stored ones" >&2
     fi
   '';
+
+  # Run from Sunshine's global_prep_cmd at stream start (apply) and end
+  # (restore). Must never fail: a non-zero "do" aborts the stream launch.
+  swayOutputMode = pkgs.writeShellScript "sunshine-sway-output-mode" ''
+    # jq for the comparison below; swaymsg comes from the session profile
+    # (the wrapped Sway the compositor itself was started from).
+    export PATH=${
+      lib.makeBinPath [
+        pkgs.coreutils
+        pkgs.jq
+        pkgs.systemd
+      ]
+    }:/etc/profiles/per-user/$USER/bin:/run/current-system/sw/bin
+    out=${lib.escapeShellArg cfg.portal.output}
+    default=${lib.escapeShellArg cfg.swayOutputMode.default}
+    state="$XDG_RUNTIME_DIR/sunshine-output-mode"
+
+    # Sunshine's unit does not inherit SWAYSOCK; the socket name carries the
+    # compositor's PID.
+    if [ -z "''${SWAYSOCK:-}" ]; then
+      pid=$(systemctl --user show -p MainPID --value ${lib.escapeShellArg cfg.swayOutputMode.sessionUnit})
+      SWAYSOCK="$XDG_RUNTIME_DIR/sway-ipc.$(id -u).$pid.sock"
+    fi
+    export SWAYSOCK
+    [ -S "$SWAYSOCK" ] || { echo "sunshine-sway-output-mode: no sway socket at $SWAYSOCK" >&2; exit 0; }
+
+    current() {
+      swaymsg -t get_outputs \
+        | jq -r --arg o "$out" '.[] | select(.name == $o) | "\(.current_mode.width)x\(.current_mode.height)"'
+    }
+
+    case "''${1:-}" in
+      apply)
+        w=''${SUNSHINE_CLIENT_WIDTH:-}
+        h=''${SUNSHINE_CLIENT_HEIGHT:-}
+        fps=''${SUNSHINE_CLIENT_FPS:-}
+        case "$w$h" in "" | *[!0-9]*) exit 0 ;; esac
+        mode="''${w}x''${h}"
+        case "$fps" in "" | *[!0-9]*) ;; *) mode="$mode@''${fps}Hz" ;; esac
+        # A headless output has no mode list, so Sway sets any size as a
+        # custom mode; retry without the rate should it be refused.
+        swaymsg output "$out" mode "$mode" >/dev/null \
+          || swaymsg output "$out" mode "''${w}x''${h}" >/dev/null \
+          || { echo "sunshine-sway-output-mode: could not set $mode on $out" >&2; exit 0; }
+        printf '%s\n' "''${w}x''${h}" > "$state"
+        ;;
+      restore)
+        # Only undo our own change: if something else resized the output
+        # since (a Selkies browser client does), leave it alone.
+        [ -r "$state" ] || exit 0
+        if [ "$(current)" = "$(cat "$state")" ]; then
+          swaymsg output "$out" mode "$default" >/dev/null || true
+        fi
+        rm -f "$state"
+        ;;
+    esac
+    exit 0
+  '';
 in
 {
   options.lukasf.sunshine = {
@@ -160,6 +218,39 @@ in
       };
     };
 
+    serverName = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "cloud-desktop";
+      description = ''
+        Name Moonlight shows for this host. Null uses the hostname, which
+        in a pod is the pod name and changes with every rollout. Pairings
+        are tied to the stored identity, not to this name.
+      '';
+    };
+
+    swayOutputMode = {
+      enable = lib.mkEnableOption ''
+        resizing the captured Sway output ({option}`portal.output`) to the
+        Moonlight client's resolution and refresh rate while it streams,
+        through Sunshine's global prep command. The previous default is
+        restored when the stream ends, unless something else has resized
+        the output in the meantime
+      '';
+
+      default = lib.mkOption {
+        type = lib.types.str;
+        default = "1920x1080";
+        description = "Mode restored when the stream ends.";
+      };
+
+      sessionUnit = lib.mkOption {
+        type = lib.types.str;
+        default = "sway-headless.service";
+        description = "User unit whose main process is the Sway compositor; used to find its IPC socket.";
+      };
+    };
+
     containerInput.enable = lib.mkEnableOption ''
       the plumbing Sunshine's uinput devices need inside a privileged
       container: group access to /dev/uinput and a udev rule that creates
@@ -202,6 +293,15 @@ in
             (lib.mkIf cfg.portal.enable {
               capture = "portal";
             })
+            (lib.mkIf (cfg.serverName != null) { sunshine_name = cfg.serverName; })
+            (lib.mkIf cfg.swayOutputMode.enable {
+              global_prep_cmd = builtins.toJSON [
+                {
+                  "do" = "${swayOutputMode} apply";
+                  undo = "${swayOutputMode} restore";
+                }
+              ];
+            })
             cfg.settings
           ];
         };
@@ -226,6 +326,10 @@ in
             message = "lukasf.sunshine.vaapiDevice must be a /dev/dri render node.";
           }
           {
+            assertion = !cfg.swayOutputMode.enable || cfg.portal.enable;
+            message = "lukasf.sunshine.swayOutputMode resizes the output portal capture streams; enable portal.enable.";
+          }
+          {
             assertion = !(cfg.portal.enable && cfg.headless.enable);
             message = "lukasf.sunshine: portal capture streams an existing Wayland session; disable headless.enable (the Xorg dummy display).";
           }
@@ -246,14 +350,42 @@ in
 
         # The portal answers on the session bus, so it has to be up, and
         # started with the compositor's environment, before Sunshine probes
-        # its capture backends.
+        # its capture backends. Video arrives over PipeWire and audio over
+        # its PulseAudio server; Sunshine holds on to both and does not
+        # reconnect, so it restarts with them. PartOf rather than BindsTo:
+        # a unit stopped through BindsTo is not started again, while a
+        # restart (systemd's own after a crash included) propagates to
+        # PartOf dependents that are running.
         systemd.user.services.sunshine = {
-          wants = [ "xdg-desktop-portal.service" ];
+          wants = [
+            "xdg-desktop-portal.service"
+            "pipewire-pulse.service"
+          ];
           after = [
             "xdg-desktop-portal.service"
+            "xdg-desktop-portal-wlr.service"
             "pipewire.service"
+            "pipewire-pulse.service"
           ];
+          partOf = [
+            "xdg-desktop-portal.service"
+            "xdg-desktop-portal-wlr.service"
+            "pipewire.service"
+            "pipewire-pulse.service"
+          ];
+          # Nobody is at a headless session to start it again: a clean exit
+          # (the web UI's quit) and a crash both mean "come back", and the
+          # upstream limit of five starts would leave it dead for good.
+          startLimitIntervalSec = lib.mkForce 0;
+          serviceConfig.Restart = lib.mkForce "always";
         };
+
+        # pipewire-pulse is BoundTo pipewire and otherwise only socket
+        # activated: after a PipeWire restart it stays down until a client
+        # knocks, and Sunshine's open connection is not a knock.
+        systemd.user.services.pipewire-pulse.wantedBy = lib.mkIf config.services.pipewire.pulse.enable [
+          "pipewire.service"
+        ];
       })
 
       (lib.mkIf cfg.containerInput.enable {

@@ -39,6 +39,9 @@ in
         Manager release that has programs.noctalia.
       '';
     };
+    nightLight.enable = lib.mkEnableOption "the gammastep night light in the Sway session" // {
+      default = true;
+    };
     nvidiaUnsupportedGpu = lib.mkEnableOption "pass --unsupported-gpu on NVIDIA-rendered hosts";
   };
 

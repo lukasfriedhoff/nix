@@ -1,9 +1,11 @@
-# The personal desktop as a Kubernetes-streamed container: the real Sway
-# session with the full Home Manager profile and stylix theming (the "tux"
-# desktop identity), running on the wlroots headless backend and captured
-# by Selkies over Wayland. Built as an OCI image via the
-# cloud-desktop-image package; container.nix carries the pod overrides.
+# The personal desktop as a Kubernetes-streamed container: the Sway session
+# tux and lenovo run (Noctalia shell, full Home Manager profile, stylix
+# theming, the "tux" identity) on the wlroots headless backend, streamed by
+# Selkies and Sunshine. Built on the same unstable set as those two hosts
+# (flake.nix) and shipped as an OCI image via the cloud-desktop-image
+# package; container.nix carries the pod overrides.
 {
+  lib,
   linuxUser,
   pkgs,
   ...
@@ -30,7 +32,7 @@
   };
 
   # The real daily-driver session: Sway with the user's full HM config
-  # (waybar, wofi, the shared tiling bindings), running on the wlroots
+  # (Noctalia, the shared tiling bindings), running on the wlroots
   # headless backend as a lingering user service — no seat, no DM.
   #
   # Sway is its own compositor and both streamers are its clients: Selkies
@@ -42,15 +44,17 @@
   # "Sway nested in Selkies' compositor" layout (lukasf.selkies.wayland.nested):
   # that one is only needed with a GPU, where wlroots cannot import
   # pixelflux's dmabufs. In software mode (Pixman) direct capture works.
-  desktop.sway.enable = true;
-  # stylix's fonts (Fira Code for Alacritty, Cantarell for the UI) are only
-  # in Home Manager's packages, and fontconfig does not search that profile
-  # here (stylix.targets.fontconfig is off). Without them Alacritty fell back
-  # to proportional DejaVu Sans in monospace cells: "l s", "hushl ogi n".
-  fonts.packages = [
-    pkgs.fira-code
-    pkgs.cantarell-fonts
-  ];
+  desktop.sway = {
+    enable = true;
+    # The shell tux and lenovo run; needs the unstable Home Manager this
+    # host is built with (see flake.nix).
+    shell = "noctalia";
+  };
+  # No GNOME, no X server and no login session here, so none of the routes
+  # that bring fonts to tux and lenovo exist; this is the shared set as
+  # system fonts. (Alacritty once fell back to proportional DejaVu Sans in
+  # monospace cells for lack of Fira Code: "l s", "hushl ogi n".)
+  desktop.fonts.enable = true;
   systemd.user.services.sway-headless = {
     description = "Headless Sway session for Selkies and Sunshine streaming";
     wantedBy = [ "default.target" ];
@@ -111,6 +115,12 @@
         echo "no wayland socket appeared; not starting the session target" >&2
         exit 1
       '';
+      # Sway gone means every client of the session is attached to
+      # nothing. Take the session target down with it, on a crash as on a
+      # stop, so that the units bound to it (both streamers, the portals,
+      # the shell) stop here and start fresh when ExecStartPost raises the
+      # target again.
+      ExecStopPost = "-${pkgs.systemd}/bin/systemctl --user stop sway-session.target";
       Restart = "always";
       RestartSec = 5;
     };
@@ -118,7 +128,60 @@
 
   # App stack only: no wireguardAddress, so the workstation module wires no
   # VPN; container.nix trims the rest that cannot run in a pod.
-  desktop.personalWorkstation.enable = true;
+  desktop.personalWorkstation = {
+    enable = true;
+    # What tux and lenovo run next to Sway: Nextcloud client, herdr.
+    session.enable = true;
+  };
+
+  # --- Applications the workstations get from their GNOME layer -----------
+  #
+  # tux and lenovo run Sway next to a full GNOME install, and a good part of
+  # what is used inside Sway comes from that layer. The GNOME session itself
+  # (shell, GDM, settings daemon) and its hardware services (NetworkManager,
+  # bluetooth, udisks, upower, fwupd, printing) stay out: in a privileged
+  # pod they would act on the node.
+  programs.firefox = {
+    enable = true;
+    package = pkgs.firefox-bin;
+  };
+  services.gnome = {
+    # Nautilus, Loupe, Papers, text editor, calculator, system monitor, ...
+    core-apps.enable = true;
+    # Secret service for the Nextcloud client and Evolution. Nobody logs in,
+    # so the keyring is not unlocked by PAM; it asks on first use.
+    gnome-keyring.enable = true;
+    evolution-data-server.enable = true;
+  };
+  # Trash and network locations in Nautilus.
+  services.gvfs.enable = true;
+  environment.gnome.excludePackages = [
+    pkgs.gnome-disk-utility # the pod sees the node's block devices
+    pkgs.simple-scan # no scanner
+    pkgs.snapshot # no camera
+  ];
+  programs.gnupg.agent = {
+    enable = true;
+    enableSSHSupport = true;
+  };
+  environment.variables.EDITOR = lib.mkForce "vim";
+  environment.systemPackages = [
+    pkgs.vim
+    pkgs.wget
+    pkgs.gnome-terminal
+    # Icon theme GTK applications fall back to (tab installs it by hand).
+    pkgs.adwaita-icon-theme
+    pkgs.xdg-user-dirs
+    # Dropped with the minimal container profile.
+    pkgs.rsync
+    pkgs.strace
+    # From the gaming module, which is off here; the chat client is not a game.
+    pkgs.discord
+    # tux only.
+    pkgs.mumble
+  ];
+  # tux only: Kubernetes desktop UI.
+  home-manager.users.${linuxUser}.programs.headlamp.enable = true;
 
   lukasf.selkies = {
     enable = true;
@@ -134,13 +197,24 @@
 
   # Moonlight's way into the same session. Reached on srv4's hostPorts as
   # sunshine.lab.h4xx.io (static record on the routers' DNS, LAN/WireGuard
-  # only), web UI on 47990 included. Encoder: auto — VA-API on srv4's GPU,
-  # libx264 when the pod has no render node.
+  # only), web UI on 47990 included.
   lukasf.sunshine = {
     enable = true;
     headless.enable = false;
     portal.enable = true;
     containerInput.enable = true;
+    # The default is the hostname, i.e. the pod name of the day.
+    serverName = "cloud-desktop";
+    # HEADLESS-1 takes the Moonlight client's size while it streams and
+    # goes back to the pinned 1920x1080 afterwards.
+    swayOutputMode.enable = true;
+    # srv4's RX 7900 XTX encodes through Vulkan (RADV: H.264, HEVC, AV1).
+    # Left to auto-detection Sunshine tries nvenc first on every start and
+    # connect; that probe's portal stream fails negotiation and takes
+    # xdg-desktop-portal-wlr down with it. Naming the encoder skips the
+    # probe. Should Vulkan fail validation (no render node), Sunshine drops
+    # it and walks the remaining encoders as before, ending at libx264.
+    settings.encoder = "vulkan";
     # Mounted from the sunshine-web-credentials Secret (flux-apps).
     credentialsDir = "/var/lib/sunshine-credentials";
     # Sunshine's CSRF check only knows localhost; without this every POST

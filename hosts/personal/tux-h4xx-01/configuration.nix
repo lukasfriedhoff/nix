@@ -101,7 +101,13 @@
   desktop.personalWorkstation = {
     enable = true;
     wireguardAddress = "10.1.90.2/24";
+    # Nextcloud client unit, herdr, uinput access; shared with lenovo and
+    # the cloud-desktop image.
+    session.enable = true;
   };
+
+  # One font definition for the workstations and the streamed cloud-desktop.
+  desktop.fonts.enable = true;
 
   # Sway session next to GNOME (GDM offers both); bindings mirror AeroSpace.
   desktop.sway = {
@@ -146,14 +152,9 @@
   users.users.lukasf.extraGroups = lib.mkAfter [
     "docker"
     "gamemode"
-    "input"
     "libvirtd"
     "kvm"
   ];
-  boot.kernelModules = [ "uinput" ];
-  services.udev.extraRules = ''
-    KERNEL=="uinput", MODE="0660", GROUP="input"
-  '';
 
   # SSH access. Neither mechanism below rewrites ~/.ssh/authorized_keys,
   # which would drop imperatively added keys.
@@ -250,26 +251,6 @@
     # Kubernetes desktop UI. Electron, so it is opt-in per host rather than
     # part of the CLI bundle in modules/features/devops/kubectl.
     programs.headlamp.enable = true;
-
-    # A user unit rather than ~/.config/autostart, so it starts in Sway and
-    # GNOME alike and comes back after a crash.
-    services.nextcloud-client = {
-      enable = true;
-      startInBackground = true;
-    };
-
-    # Terminal multiplexer that restores workspaces, tabs and panes after a
-    # reboot and resumes agent chats. Needs Home Manager unstable, so it lives
-    # here until the other desktops move. pane_history stays off: it would
-    # write terminal output, secrets included, to disk.
-    programs.herdr = {
-      enable = true;
-      mutableSettings = true;
-      settings = {
-        session.resume_agents_on_restore = true;
-        theme.name = "catppuccin";
-      };
-    };
 
     # Super+Shift+g: gaming toggle. Fullscreen games size themselves from
     # the modes of the output they spawn on before any window rule runs,

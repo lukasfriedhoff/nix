@@ -8,3 +8,6 @@
 - [x] Verified on the live pod: Selkies 200 + video, Sunshine portal capture + x264 probe
 - [ ] Pair the tab and test a real Moonlight session (with the owner)
 - [ ] Decide on the node-console keystroke exposure
+
+Follow-up work (Noctalia, fonts, applications, session recovery, password) is tracked in
+`openspec/changes/cloud-desktop-parity/`.

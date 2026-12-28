@@ -125,10 +125,15 @@ coreModules              → Feature modules + sops-nix + comin + nixos-facter
 ├── baseDesktopModules   → + stylix + Home Manager
 │   ├── gnomeDesktopModules  → + GNOME + laptop power management
 │   ├── plasmaDesktopModules → + KDE Plasma
-│   └── cloudDesktopModules  → + the Selkies cloud-desktop image
+│   └── virtual05Modules     → + the X11-dummy streaming VM/container
 ├── baseServerModules    → + server defaults + work server defaults
 └── homelabServerModules → + server defaults (homelab personal servers only)
 ```
+
+tux, lenovo and the streamed `cloud-desktop` image are built on nixos-unstable
+instead: `mkUnstableDesktopHost` is the GNOME layer on the unstable inputs, and
+`mkUnstableHostWith <defaults>` is its general form (`cloud-desktop` uses it
+with `baseDesktopDefaults`, i.e. without GNOME/GDM/laptop defaults).
 
 `mkHomelabHost <host>` wires `homelabServerModules` to
 `hosts/homelab/<host>/configuration.nix`; `mkNixosHost <profile> <modules>` is
@@ -312,7 +317,8 @@ nix flake check                                # runs all checks including tests
 nix build .#checks.x86_64-linux.<test-name>    # one test
 ```
 
-Current tests: `pipewire-stack`, `nix-gc-roots-cleaner`, `nix-registry`, and
+Current tests: `pipewire-stack`, `nix-gc-roots-cleaner`, `nix-registry`,
+`desktop-fonts`, and
 (x86_64-linux only) `homelab-rke2-module`, `shadow-client-appimage`,
 `icarus-mod-manager`, `selkies-desktop-image`. On aarch64-darwin, `nix flake
 check` additionally evaluates `work-mbp-01-eval`.

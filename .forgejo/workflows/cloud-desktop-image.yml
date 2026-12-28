@@ -13,6 +13,16 @@
 #
 # Rollout is automatic: a new tag is committed to flux-cluster main, and the
 # Deployment (strategy Recreate) restarts the desktop session within minutes.
+# Only a push that changes the image does that: the tag is the image's store
+# hash, and a commit that leaves the cloud-desktop closure alone (docs, other
+# hosts) evaluates to the tag Harbor already has. The paths-ignore list below
+# merely spares those pushes the evaluation; it is not the gate, so it only
+# names trees the image cannot depend on.
+#
+# Disk: the push needs the image closure in the store (~20 GB) and the
+# docker-archive next to it (~24 GB) at the same time, on the runner's dind
+# volume that also holds ci.yml's store and the docker build cache. The push
+# step checks for the space before it writes anything.
 #
 # Same runner traps as ci.yml (no sudo, no node in nixos/nix, egress that
 # drops SYNs - hence the retry wrapper) - see the header there. Harbor is
@@ -33,6 +43,16 @@ on:
   push:
     branches:
       - develop
+    paths-ignore:
+      - "docs/**"
+      - "openspec/**"
+      - "README.md"
+      - "AGENTS.md"
+      - "CLAUDE.md"
+      - "hosts/homelab/**"
+      - "hosts/work/**"
+      - ".github/**"
+      - ".forgejo/workflows/ci.yml"
   workflow_dispatch:
 
 # A newer push supersedes an image build still in flight.
@@ -187,7 +207,7 @@ jobs:
         # a push that stops making progress must not eat the whole job budget
         timeout-minutes: 90
         run: |
-          set -eu
+          set -euo pipefail
           skopeo="$(cat /tmp/skopeo-path)"
           # The Attic wait can be long; a hand push (or a parallel run) may
           # have delivered this exact tag meanwhile. Harbor tags are
@@ -196,19 +216,47 @@ jobs:
             echo "$IMAGE:$TAG appeared in Harbor meanwhile - not pushing again"
             exit 0
           fi
-          trap 'rm -rf /nix/var/nix/gcroots/cloud-desktop-image' EXIT
+          work=/var/tmp/cloud-desktop-image
+          rm -rf "$work"
+          mkdir -p "$work"
+          trap 'rm -rf "$work" /nix/var/nix/gcroots/cloud-desktop-image' EXIT
           stream="$(nix build --out-link /nix/var/nix/gcroots/cloud-desktop-image/stream --print-out-paths .#packages.x86_64-linux.cloud-desktop-image)"
           # The nixos/nix container ships no /etc/containers/policy.json, and
           # skopeo refuses to copy without a trust policy (run 1512).
           printf '%s\n' '{"default":[{"type":"insecureAcceptAnything"}]}' > /tmp/skopeo-policy.json
-          # The stream script writes the docker-archive to stdout: no 24 GB
-          # tarball on the runner's disk. Without pipefail a dying skopeo
-          # leaves the stream blocked until the job timeout (run 1512).
-          set -o pipefail
-          "$stream" | "$skopeo" copy --retry-times 3 \
+
+          # The archive goes to a file first. Piping the stream script into
+          # skopeo looked like it avoided that, but docker-archive needs a
+          # seekable source: skopeo spooled all of stdin to /var/tmp anyway,
+          # ran out of space there, and --retry-times then tried to read the
+          # pipe again, which hung the job to its timeout (run 1529). A file
+          # costs the same disk, can be checked for beforehand, fails at
+          # once, and can really be retried.
+          top="$(nix eval --raw .#nixosConfigurations.cloud-desktop.config.system.build.toplevel.outPath)"
+          # "path size": the closure's NAR size is the archive's size, give
+          # or take the tar headers; 2 GiB on top for those.
+          # shellcheck disable=SC2046
+          set -- $(nix path-info -S "$top")
+          need_kb=$(( $2 / 1024 + 2 * 1024 * 1024 ))
+          free_kb() { df -k --output=avail "$work" | tail -n 1 | tr -d ' '; }
+          if [ "$(free_kb)" -lt "$need_kb" ]; then
+            echo "only $(( $(free_kb) / 1024 )) MiB free for a $(( need_kb / 1024 )) MiB archive - collecting garbage first"
+            # The image closure and skopeo are rooted above; this only drops
+            # what earlier runs left in the shared store.
+            nix-collect-garbage > /dev/null 2>&1 || true
+          fi
+          if [ "$(free_kb)" -lt "$need_kb" ]; then
+            echo "not enough space on the runner for the image archive:" >&2
+            echo "  need $(( need_kb / 1024 )) MiB, have $(( $(free_kb) / 1024 )) MiB at $work" >&2
+            echo "  (the dind volume also holds the CI nix store and the docker build cache;" >&2
+            echo "   prune the build cache or grow the runner's volume - see the header)" >&2
+            exit 1
+          fi
+          "$stream" > "$work/image.tar"
+          "$skopeo" copy --retry-times 3 \
             --policy /tmp/skopeo-policy.json \
             --dest-creds "$HARBOR_USER:$HARBOR_PASS" \
-            docker-archive:/dev/stdin "docker://$IMAGE:$TAG"
+            "docker-archive:$work/image.tar" "docker://$IMAGE:$TAG"
           echo "pushed $IMAGE:$TAG"
 
       - name: Roll out - bump selkies_image_tag in flux-cluster

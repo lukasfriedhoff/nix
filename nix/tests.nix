@@ -54,6 +54,44 @@
         '';
       };
 
+      # Every family the Sway workstation session names must resolve to
+      # itself, not to a fallback: a missing one shows as boxes in the bar
+      # or as proportional glyphs in terminal cells.
+      desktopFontsTest = pkgs.testers.nixosTest {
+        name = "desktop-fonts";
+        nodes.machine = _: {
+          imports = [ ../modules/features/desktop/fonts/nixos.nix ];
+          desktop.fonts.enable = true;
+          environment.systemPackages = [ pkgs.fontconfig ];
+          system.stateVersion = "26.05";
+        };
+        testScript = ''
+          machine.wait_for_unit("multi-user.target")
+          families = [
+              "Cantarell",
+              "Fira Code",
+              "Adwaita Sans",
+              "Adwaita Mono",
+              "Symbols Nerd Font",
+              "Symbols Nerd Font Mono",
+              "Noto Color Emoji",
+              "DejaVu Sans",
+              "DejaVu Sans Mono",
+              "Liberation Sans",
+              "Fixed",
+          ]
+          for family in families:
+              got = machine.succeed(f"fc-match -f '%{{family[0]}}' '{family}'").strip()
+              assert got == family, f"{family!r} resolves to {got!r}"
+          # The major version is part of the family name and moves with nixpkgs.
+          machine.succeed("fc-list : family | grep -E '^Font Awesome [0-9]+ Free'")
+          machine.succeed("fc-list : family | grep -E '^Font Awesome [0-9]+ Brands'")
+          # Generic aliases as on the workstations.
+          assert machine.succeed("fc-match -f '%{family[0]}' monospace").strip() == "DejaVu Sans Mono"
+          assert machine.succeed("fc-match -f '%{family[0]}' emoji").strip() == "Noto Color Emoji"
+        '';
+      };
+
       nixRegistryTest = pkgs.testers.nixosTest {
         name = "nix-registry";
         nodes.machine =
@@ -424,6 +462,7 @@
           pipewire-stack = pipewireTest;
           nix-gc-roots-cleaner = gcRootsCleanerTest;
           nix-registry = nixRegistryTest;
+          desktop-fonts = desktopFontsTest;
         }
         // x86_64LinuxOnlyChecks
         // collectAndMerge extractIntegrationTests
