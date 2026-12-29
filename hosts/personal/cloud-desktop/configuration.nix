@@ -101,11 +101,27 @@
       # services are bus-activated and pick their backend from
       # XDG_CURRENT_DESKTOP, so one started without it serves no ScreenCast
       # at all and Sunshine finds nothing to capture.
+      #
+      # SWAYSOCK goes in as well. The Sway config imports it too, but only
+      # once Sway runs its exec lines, and the target is up before that:
+      # autotiling and workspace-autoname then start without it and fail
+      # once with "Failed to retrieve the i3 or sway IPC socket path". The
+      # socket is the one that answers, since a crashed Sway leaves its
+      # own behind. Without an answer the target starts as before.
       ExecStartPost = pkgs.writeShellScript "sway-session-up" ''
         for _ in $(seq 1 50); do
           for s in wayland-1 wayland-0; do
             if [ -S "$XDG_RUNTIME_DIR/$s" ]; then
               systemctl --user set-environment WAYLAND_DISPLAY="$s" XDG_CURRENT_DESKTOP=sway
+              for _ in $(seq 1 25); do
+                for ipc in "$XDG_RUNTIME_DIR"/sway-ipc.*.sock; do
+                  if [ -S "$ipc" ] && timeout 2 swaymsg -s "$ipc" -t get_version >/dev/null 2>&1; then
+                    systemctl --user set-environment SWAYSOCK="$ipc"
+                    break 2
+                  fi
+                done
+                sleep 0.2
+              done
               systemctl --user try-restart xdg-desktop-portal-wlr.service xdg-desktop-portal.service || true
               exec systemctl --user start sway-session.target
             fi
