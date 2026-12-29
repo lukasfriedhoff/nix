@@ -43,7 +43,8 @@ appimageTools.wrapType2 {
     install -Dm444 ${appimageContents}/usr/share/applications/io.github.mlm_games.mages.desktop \
       -t $out/share/applications
     substituteInPlace $out/share/applications/io.github.mlm_games.mages.desktop \
-      --replace-fail "Exec=Mages %U" "Exec=mages %U"
+      --replace-fail "Exec=Mages %U" "Exec=mages %U" \
+      --replace-fail "StartupWMClass=Mages" "StartupWMClass=org-mlm-mages-DesktopMainKt"
     install -Dm444 ${appimageContents}/usr/share/metainfo/io.github.mlm_games.mages.metainfo.xml \
       -t $out/share/metainfo
     install -Dm444 ${appimageContents}/lib/Mages.png \
