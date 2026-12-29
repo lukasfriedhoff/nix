@@ -277,8 +277,27 @@ jobs:
             g clone --quiet --depth=1 --branch main \
               "https://ci:$TOKEN@git.h4xx.io/lukasf/flux-cluster.git" /tmp/flux-cluster
             cd /tmp/flux-cluster
-            sed -i -E "s|^(  selkies_image_tag: ).*|\1\"$TAG\"|" base/base-config.yaml
-            grep -q "selkies_image_tag: \"$TAG\"" base/base-config.yaml
+            # Shell builtins only: the nixos/nix image has no sed, awk or
+            # perl, and run 137 died right here with "sed: command not
+            # found" - after the image had been pushed. Fetching gnused would
+            # add one more download through this runner's egress at the very
+            # end of the job.
+            found=0
+            while IFS= read -r line || [ -n "$line" ]; do
+              case "$line" in
+                "  selkies_image_tag: "*)
+                  line="  selkies_image_tag: \"$TAG\""
+                  found=$((found + 1))
+                  ;;
+              esac
+              printf '%s\n' "$line"
+            done < base/base-config.yaml > /tmp/base-config.yaml
+            if [ "$found" -ne 1 ]; then
+              echo "expected one selkies_image_tag line in flux-cluster base/base-config.yaml, found $found" >&2
+              exit 1
+            fi
+            # cat, not mv: keeps the file's mode, so the diff is the one line.
+            cat /tmp/base-config.yaml > base/base-config.yaml
             if g diff --quiet; then
               echo "flux-cluster already runs $TAG"
               exit 0
