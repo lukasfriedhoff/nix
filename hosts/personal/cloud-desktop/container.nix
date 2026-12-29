@@ -98,6 +98,19 @@
     RuntimeMaxUse = "64M";
     RuntimeKeepFree = "64M";
     Audit = "no";
+    # journald counts per system unit and per priority, so everything in
+    # the session (user@1000.service) shares one budget. The default,
+    # 10000 messages in 30 s, lets one looping unit replace the whole 64M
+    # in about six minutes. 1000 is just above the busiest 30 s of a
+    # normal start (about 900 info lines, most of them Sunshine probing
+    # its encoders) and keeps roughly an hour of history whatever a unit
+    # does. It is a ceiling, not a filter: the failure it was added for,
+    # Sway logging a refused capture buffer 40 times a second because
+    # pixelflux retries every 50 ms without giving up, runs at 1200 per
+    # 30 s and is only trimmed by it. Per-unit limits (LogRateLimit*) and
+    # LogFilterPatterns do not apply to user units.
+    RateLimitIntervalSec = "30s";
+    RateLimitBurst = 1000;
   };
 
   systemd.tmpfiles.rules = [
