@@ -10,6 +10,7 @@
 # disk, and logind's suspend goes to the node's /sys/power/state. Anything
 # in that class is force-disabled below with the reason attached.
 {
+  inputs,
   lib,
   pkgs,
   linuxUser,
@@ -98,6 +99,19 @@
     RuntimeMaxUse = "64M";
     RuntimeKeepFree = "64M";
     Audit = "no";
+    # journald counts per system unit and per priority, so everything in
+    # the session (user@1000.service) shares one budget. The default,
+    # 10000 messages in 30 s, lets one looping unit replace the whole 64M
+    # in about six minutes. 1000 is just above the busiest 30 s of a
+    # normal start (about 900 info lines, most of them Sunshine probing
+    # its encoders) and keeps roughly an hour of history whatever a unit
+    # does. It is a ceiling, not a filter: the failure it was added for,
+    # Sway logging a refused capture buffer 40 times a second because
+    # pixelflux retries every 50 ms without giving up, runs at 1200 per
+    # 30 s and is only trimmed by it. Per-unit limits (LogRateLimit*) and
+    # LogFilterPatterns do not apply to user units.
+    RateLimitIntervalSec = "30s";
+    RateLimitBurst = 1000;
   };
 
   systemd.tmpfiles.rules = [
@@ -147,6 +161,21 @@
   lukasf.nixosUpgradeDiff.enable = lib.mkForce false;
 
   home-manager.users.${linuxUser} = {
+    # Home Manager removes the links of the previous generation by reading
+    # that generation, and here it cannot: the generation it remembers on
+    # the home volume is a store path of the previous image, which the new
+    # image does not contain. Whatever the new profile no longer manages
+    # (waybar.service, gammastep.service and swayosd.service after the move
+    # to Noctalia, their .wants links, old dotfiles) then stays behind as a
+    # link into nothing. Only broken links that point into a
+    # home-manager-files store path are removed.
+    home.activation.pruneStaleGenerationLinks =
+      # Before reloadSystemd, so that the user manager no longer sees the
+      # stale unit links when Home Manager reloads it.
+      inputs.home-manager.lib.hm.dag.entryBetween [ "reloadSystemd" ] [ "linkGeneration" ] ''
+        run find "$HOME" -xdev -maxdepth 6 -xtype l \
+          -lname '/nix/store/*-home-manager-files/*' -print -delete
+      '';
     # No age key reaches the cluster, and several of this module's
     # activation blocks run `sops -d` under the script-wide `set -e` — so
     # the whole Home Manager activation aborts before it ever links the

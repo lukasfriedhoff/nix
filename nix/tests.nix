@@ -119,6 +119,43 @@
         '';
       };
 
+      # lukasf.selkies renders three kinds of input into the user unit:
+      # its own options, `settings` (SELKIES_<NAME>) and `environment`
+      # (verbatim). The last one carries the switch without which the
+      # browser path of the cloud desktop has no picture on a Radeon, so a
+      # refactor that drops it must fail here and not on the live desktop.
+      selkiesUnitTest = pkgs.testers.nixosTest {
+        name = "selkies-unit";
+        nodes.machine = _: {
+          imports = [ ../modules/features/selkies/nixos.nix ];
+          users.users.alice.isNormalUser = true;
+          lukasf.selkies = {
+            enable = true;
+            # The unit file is the subject; nothing is started.
+            package = pkgs.writeShellScriptBin "selkies" "exec sleep infinity" // {
+              web = pkgs.emptyDirectory;
+            };
+            basicAuth.enable = false;
+            wayland.enable = true;
+            headless = {
+              enable = false;
+              user = "alice";
+            };
+            settings.use_cpu = "true|locked";
+            environment.AMD_DEBUG = "noexporteddcc";
+          };
+          system.stateVersion = "26.05";
+        };
+        testScript = ''
+          unit = "/etc/systemd/user/selkies.service"
+          machine.succeed(f"grep -F 'AMD_DEBUG=noexporteddcc' {unit}")
+          machine.succeed(f"grep -F 'SELKIES_USE_CPU=true|locked' {unit}")
+          machine.succeed(f"grep -F 'SELKIES_WAYLAND=true' {unit}")
+          machine.succeed(f"grep -F 'SELKIES_ENABLE_BASIC_AUTH=false' {unit}")
+          machine.succeed(f"grep -Fx 'PartOf=graphical-session.target' {unit}")
+        '';
+      };
+
       nixRegistryTest = pkgs.testers.nixosTest {
         name = "nix-registry";
         nodes.machine =
@@ -602,6 +639,7 @@
           nix-registry = nixRegistryTest;
           nix-free-space-floor = nixFreeSpaceFloorTest;
           desktop-fonts = desktopFontsTest;
+          selkies-unit = selkiesUnitTest;
         }
         // x86_64LinuxOnlyChecks
         // collectAndMerge extractIntegrationTests

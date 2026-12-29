@@ -41,9 +41,9 @@
   # xdg-desktop-portal-wlr and injects through uinput. Either can restart
   # without taking the session down, and the output keeps its pinned mode
   # whether or not a browser is attached — which is why this is not the
-  # "Sway nested in Selkies' compositor" layout (lukasf.selkies.wayland.nested):
-  # that one is only needed with a GPU, where wlroots cannot import
-  # pixelflux's dmabufs. In software mode (Pixman) direct capture works.
+  # "Sway nested in Selkies' compositor" layout (lukasf.selkies.wayland.nested).
+  # Direct capture works in software mode (Pixman) and on a GPU; on srv4's
+  # Radeon it needs the AMD_DEBUG switch set on lukasf.selkies below.
   desktop.sway = {
     enable = true;
     # The shell tux and lenovo run; needs the unstable Home Manager this
@@ -193,6 +193,17 @@
     # Capture the Sway session (screencopy + virtual input), no Xorg dummy.
     wayland.enable = true;
     headless.enable = false;
+    # srv4's RX 7900 XTX: with DCC on exported buffers, Sway cannot import
+    # the capture buffers pixelflux hands it (EGL_BAD_MATCH twenty times a
+    # second, and the browser stays on "Waiting for stream..."). The reason
+    # is in the option's description. Checked on the live pod: with this
+    # set the picture is there, encoded on VA-API as before, and Sway logs
+    # no import error. Sunshine is a different process and is not affected.
+    #
+    # Should the GPU path fail again, `settings.use_cpu = "true|locked"`
+    # is the way out that was tested alongside: capture through shm and
+    # x264, about a quarter of one core for an idle 1280x712 desktop.
+    environment.AMD_DEBUG = "noexporteddcc";
   };
 
   # Moonlight's way into the same session. Reached on srv4's hostPorts as
