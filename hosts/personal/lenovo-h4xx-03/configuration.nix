@@ -63,6 +63,7 @@
   desktop.gaming.defaultRenderer = "nvidia";
 
   lukasf.kvm.enable = true;
+  desktop.mages.enable = true;
 
   # Same rule as tux: on a congress network nothing may connect in, SSH
   # included. The domain covers the wired ports, which have no name.

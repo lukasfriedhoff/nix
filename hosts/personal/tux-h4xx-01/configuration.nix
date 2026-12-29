@@ -129,6 +129,7 @@
   lukasf.shadowTech.enable = true;
   lukasf.kvm.enable = true;
   lukasf.huggingface.enable = true;
+  desktop.mages.enable = true;
 
   # Congress networks hand out public addresses to a few thousand curious
   # neighbours: nothing may connect in there, SSH included. The domain covers

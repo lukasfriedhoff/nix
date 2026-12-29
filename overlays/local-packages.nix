@@ -22,6 +22,10 @@ _final: prev:
   # Consumed by modules/features/profile/desktop/home.nix.
   tsuzuri = prev.callPackage ../pkgs/tsuzuri { };
 
+  # Mages Matrix client, wrapped from the upstream release AppImage; not in
+  # nixpkgs. Consumed by modules/features/desktop/mages/nixos.nix.
+  mages = prev.callPackage ../pkgs/mages { };
+
   # Closed-source macOS remote-access clients for the work Mac, pinned to the
   # Homebrew cask versions. Consumed by modules/features/work/remote-access/home.nix.
   royal-tsx = prev.callPackage ../pkgs/royal-tsx { };

@@ -46,6 +46,8 @@
   # Intel Iris Plus 655 (i5-8259U) - integrated only, no discrete GPU.
   desktop.gaming.defaultRenderer = lib.mkDefault "intel";
 
+  desktop.mages.enable = true;
+
   # Carried over from the srv2 era and still hardware-specific: this NUC's
   # Realtek NIC hangs with "NETDEV WATCHDOG: transmit queue 0 timed out" and
   # never recovers (kernel bugzilla 107421, RH 1733837/1692075). ASPM, EEE

@@ -64,6 +64,8 @@
     enable = true;
   };
 
+  desktop.mages.enable = true;
+
   # Prefer RAM compression over eMMC swap to cut thrashing
   zramSwap = {
     enable = true;
