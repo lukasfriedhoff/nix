@@ -12,7 +12,13 @@
 # tag ending in that hash in Harbor and stops after the eval.
 #
 # Rollout is automatic: a new tag is committed to flux-cluster main, and the
-# Deployment (strategy Recreate) restarts the desktop session within minutes.
+# Deployment (strategy Recreate) restarts the desktop session once Flux has
+# applied it. Nothing here pokes Flux (this job holds no cluster credentials,
+# on purpose), so that takes up to the reconcile interval of the
+# selkies-desktop-app Kustomization - one hour by default, set in
+# flux-cluster base/kustomizations/infra/selkies-desktop.yaml. Shorten it
+# there, or run `flux reconcile kustomization selkies-desktop-app
+# --with-source` by hand, if a rollout should not wait.
 # Only a push that changes the image does that: the tag is the image's store
 # hash, and a commit that leaves the cloud-desktop closure alone (docs, other
 # hosts) evaluates to the tag Harbor already has. The paths-ignore list below
