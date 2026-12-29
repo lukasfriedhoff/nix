@@ -12,7 +12,13 @@
 # tag ending in that hash in Harbor and stops after the eval.
 #
 # Rollout is automatic: a new tag is committed to flux-cluster main, and the
-# Deployment (strategy Recreate) restarts the desktop session within minutes.
+# Deployment (strategy Recreate) restarts the desktop session once Flux has
+# applied it. Nothing here pokes Flux (this job holds no cluster credentials,
+# on purpose), so that takes up to the reconcile interval of the
+# selkies-desktop-app Kustomization - one hour by default, set in
+# flux-cluster base/kustomizations/infra/selkies-desktop.yaml. Shorten it
+# there, or run `flux reconcile kustomization selkies-desktop-app
+# --with-source` by hand, if a rollout should not wait.
 # Only a push that changes the image does that: the tag is the image's store
 # hash, and a commit that leaves the cloud-desktop closure alone (docs, other
 # hosts) evaluates to the tag Harbor already has. The paths-ignore list below
@@ -187,8 +193,12 @@ jobs:
         run: |
           set -eu
           top="$(nix eval --raw .#nixosConfigurations.cloud-desktop.config.system.build.toplevel.outPath)"
+          # narinfo-cache-negative-ttl 0: Nix remembers "not in this cache"
+          # for an hour by default, so every poll after the first miss was
+          # answered from that memory. Run 137 saw the path exactly 60
+          # minutes after its first miss, long after Hydra had delivered it.
           for _ in $(seq 1 18); do
-            if nix path-info --store "$ATTIC" "$top" > /dev/null 2>&1; then
+            if nix path-info --store "$ATTIC" --option narinfo-cache-negative-ttl 0 "$top" > /dev/null 2>&1; then
               echo "in Attic: $top"
               exit 0
             fi
@@ -277,8 +287,27 @@ jobs:
             g clone --quiet --depth=1 --branch main \
               "https://ci:$TOKEN@git.h4xx.io/lukasf/flux-cluster.git" /tmp/flux-cluster
             cd /tmp/flux-cluster
-            sed -i -E "s|^(  selkies_image_tag: ).*|\1\"$TAG\"|" base/base-config.yaml
-            grep -q "selkies_image_tag: \"$TAG\"" base/base-config.yaml
+            # Shell builtins only: the nixos/nix image has no sed, awk or
+            # perl, and run 137 died right here with "sed: command not
+            # found" - after the image had been pushed. Fetching gnused would
+            # add one more download through this runner's egress at the very
+            # end of the job.
+            found=0
+            while IFS= read -r line || [ -n "$line" ]; do
+              case "$line" in
+                "  selkies_image_tag: "*)
+                  line="  selkies_image_tag: \"$TAG\""
+                  found=$((found + 1))
+                  ;;
+              esac
+              printf '%s\n' "$line"
+            done < base/base-config.yaml > /tmp/base-config.yaml
+            if [ "$found" -ne 1 ]; then
+              echo "expected one selkies_image_tag line in flux-cluster base/base-config.yaml, found $found" >&2
+              exit 1
+            fi
+            # cat, not mv: keeps the file's mode, so the diff is the one line.
+            cat /tmp/base-config.yaml > base/base-config.yaml
             if g diff --quiet; then
               echo "flux-cluster already runs $TAG"
               exit 0
