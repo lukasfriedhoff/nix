@@ -337,6 +337,10 @@ in
       }
 
       (lib.mkIf cfg.portal.enable {
+        # Closing a portal session can crash the stock 0.9.0 backend, and
+        # Sunshine restarts with it (PartOf below).
+        nixpkgs.overlays = [ (import ../../../overlays/xdg-desktop-portal-wlr-uaf.nix) ];
+
         xdg.portal = {
           enable = lib.mkDefault true;
           wlr = {

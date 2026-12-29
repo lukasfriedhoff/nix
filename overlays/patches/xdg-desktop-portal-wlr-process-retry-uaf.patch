@@ -1,0 +1,25 @@
+screencast: clear process_retry after freeing the cast's timers
+
+xdpw_screencast_instance_destroy() frees every timer that belongs to the
+cast, the buffer-dequeue retry timer included, but leaves
+cast->process_retry pointing at it. xdpw_pwr_stream_destroy() then
+disconnects the stream, PipeWire reports the state change, and
+pwr_handle_stream_state_changed() calls pwr_disarm_process_retry(), which
+passes the stale pointer to xdpw_destroy_timer(): a use-after-free and
+double free whenever a session is closed while a retry is armed.
+
+Applies to v0.9.0; master has the same code. Drop once fixed upstream.
+
+--- a/src/screencast/screencast.c
++++ b/src/screencast/screencast.c
+@@ -93,6 +93,10 @@
+ 			xdpw_destroy_timer(timer);
+ 		}
+ 	}
++	// The loop above freed the dequeue retry timer along with the others.
++	// xdpw_pwr_stream_destroy() below makes PipeWire report a state change,
++	// whose handler disarms the retry timer through this pointer.
++	cast->process_retry = NULL;
+ 	struct xdpw_session *sess, *stmp;
+ 	wl_list_for_each_safe(sess, stmp, &cast->ctx->state->xdpw_sessions, link) {
+ 		if (sess->screencast_data.screencast_instance == cast) {
