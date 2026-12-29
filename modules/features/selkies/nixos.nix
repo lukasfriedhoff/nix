@@ -78,9 +78,9 @@ in
         letting selkies run the capture compositor with the session
         compositor nested inside it as a client, instead of capturing an
         external compositor directly. Input and clipboard are auto-routed
-        to the nested compositor's own socket. Prefer this: importing
-        pixelflux's dmabufs into wlroots fails with EGL_BAD_MATCH, so
-        direct capture of a wlroots session produces no frames at all
+        to the nested compositor's own socket. Direct capture of a
+        wlroots session works as well, with one catch on AMD GPUs: see
+        {option}`lukasf.selkies.environment`
       '';
       hostDisplay = lib.mkOption {
         type = lib.types.str;
@@ -101,6 +101,29 @@ in
         encoder = "h264enc";
       };
       description = "Extra settings rendered as SELKIES_<NAME> environment variables.";
+    };
+
+    environment = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      default = { };
+      example = {
+        AMD_DEBUG = "noexporteddcc";
+      };
+      description = ''
+        Environment variables for the streaming server that are not
+        Selkies settings (those go in {option}`settings`): driver and
+        capture-engine switches such as Mesa's `AMD_DEBUG` or pixelflux's
+        `PIXELFLUX_HOST_CAPTURE`.
+
+        Direct Wayland capture on radeonsi needs
+        `AMD_DEBUG = "noexporteddcc"`. pixelflux allocates its zero-copy
+        capture buffers from the modifiers the compositor advertises and
+        hands them over as a single plane; radeonsi picks a DCC modifier,
+        whose metadata sits in a second plane, so wlroots cannot import
+        the buffer (eglCreateImageKHR: EGL_BAD_MATCH on every frame, no
+        picture in the browser). Without exported DCC the allocation is
+        single-plane and the VA-API zero-copy path works.
+      '';
     };
 
     headless = {
@@ -180,7 +203,8 @@ in
             }
           )
           // lib.optionalAttrs (!cfg.basicAuth.enable) { SELKIES_ENABLE_BASIC_AUTH = "false"; }
-          // lib.mapAttrs' (n: v: lib.nameValuePair "SELKIES_${lib.toUpper n}" v) cfg.settings;
+          // lib.mapAttrs' (n: v: lib.nameValuePair "SELKIES_${lib.toUpper n}" v) cfg.settings
+          // cfg.environment;
           serviceConfig = {
             ExecStart =
               if cfg.wayland.enable && !cfg.wayland.nested && cfg.wayland.hostDisplay == "auto" then
