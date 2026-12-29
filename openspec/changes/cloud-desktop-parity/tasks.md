@@ -30,3 +30,13 @@
 - [ ] Remove the home-volume overrides once the new image runs
 - [ ] On the live pod: Noctalia on the headless output, fonts, both streamers, a PipeWire
       restart and a Sway restart with a Moonlight client attached, client-sized output
+
+## Phase 8: Browser path on the GPU node
+- [x] `lukasf.selkies.environment`; `AMD_DEBUG=noexporteddcc` on `cloud-desktop` (Sway could not
+      import pixelflux's capture buffers on srv4's Radeon: no picture in the browser)
+- [x] Checked on the live pod with a temporary drop-in: picture in a headless Chromium, VA-API
+      zero-copy kept, no EGL import error in Sway's journal; drop-in removed again
+- [x] `selkies-unit` VM test (evaluated; not built locally)
+- [x] journald rate limit for the pod; stale Home Manager links pruned at activation
+- [ ] On the live pod after the rollout: browser picture without a drop-in; the stale
+      `waybar`/`gammastep`/`swayosd` unit links are gone from the home volume
