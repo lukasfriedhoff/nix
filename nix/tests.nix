@@ -92,6 +92,33 @@
         '';
       };
 
+      # The build-time free-space floor reaches nix.conf where the desktop
+      # layers turn it on, and nowhere else: a server or the cloud-desktop
+      # must keep Nix's default of never collecting during a build.
+      nixFreeSpaceFloorTest = pkgs.testers.nixosTest {
+        name = "nix-free-space-floor";
+        nodes = {
+          desktop = _: {
+            imports = [ ../modules/features/base/nixos.nix ];
+            profiles.base.nixFreeSpaceFloor.enable = true;
+            system.stateVersion = "25.05";
+          };
+          server = _: {
+            imports = [ ../modules/features/base/nixos.nix ];
+            system.stateVersion = "25.05";
+          };
+        };
+        testScript = ''
+          start_all()
+          desktop.wait_for_unit("multi-user.target")
+          server.wait_for_unit("multi-user.target")
+          assert desktop.succeed("nix config show min-free").strip() == str(10 * 1024**3)
+          assert desktop.succeed("nix config show max-free").strip() == str(30 * 1024**3)
+          assert server.succeed("nix config show min-free").strip() == "0"
+          server.fail("grep -E '^(min|max)-free' /etc/nix/nix.conf")
+        '';
+      };
+
       nixRegistryTest = pkgs.testers.nixosTest {
         name = "nix-registry";
         nodes.machine =
@@ -462,6 +489,7 @@
           pipewire-stack = pipewireTest;
           nix-gc-roots-cleaner = gcRootsCleanerTest;
           nix-registry = nixRegistryTest;
+          nix-free-space-floor = nixFreeSpaceFloorTest;
           desktop-fonts = desktopFontsTest;
         }
         // x86_64LinuxOnlyChecks

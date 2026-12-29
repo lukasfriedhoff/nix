@@ -380,6 +380,7 @@
               { lib, ... }:
               {
                 desktop.plasma.enable = lib.mkDefault true;
+                profiles.base.nixFreeSpaceFloor.enable = lib.mkDefault true;
               }
             )
           ];
@@ -390,6 +391,7 @@
               {
                 desktop.gnome.enable = lib.mkDefault true;
                 desktop.laptop.enable = lib.mkDefault true;
+                profiles.base.nixFreeSpaceFloor.enable = lib.mkDefault true;
               }
             )
           ];
