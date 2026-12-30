@@ -152,10 +152,42 @@ in
 
     dgxSpark = {
       enable = lib.mkEnableOption "the DGX Spark TensorFold server as an opencode provider";
+      tunnel = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = pkgs.stdenv.hostPlatform.isLinux;
+          defaultText = lib.literalExpression "pkgs.stdenv.hostPlatform.isLinux";
+          description = ''
+            Reach the API through a persistent SSH forward (user service
+            dgx-spark-tunnel) instead of plain HTTP to the public port. It
+            rides on the `dgx` SSH host entry, so it works wherever SSH does
+            (including the ionos1 fallback in resources/ssh/hosts/shared.nix),
+            and the key and prompts no longer cross the network in clear.
+          '';
+        };
+        localPort = lib.mkOption {
+          type = lib.types.port;
+          default = 18888;
+          description = "Loopback port on this machine that opencode connects to.";
+        };
+        sshHost = lib.mkOption {
+          type = lib.types.str;
+          default = "dgx";
+          description = "SSH host alias of the Spark.";
+        };
+      };
       baseUrl = lib.mkOption {
         type = lib.types.str;
-        default = "http://slopp.ipv64.de:8888/v1";
-        description = "OpenAI-compatible endpoint of the Spark (port-forwarded, key-gated).";
+        default =
+          if dgx.tunnel.enable then
+            "http://127.0.0.1:${toString dgx.tunnel.localPort}/v1"
+          else
+            "http://slopp.ipv64.de:8888/v1";
+        defaultText = lib.literalExpression ''
+          if tunnel.enable then "http://127.0.0.1:''${toString tunnel.localPort}/v1"
+          else "http://slopp.ipv64.de:8888/v1"
+        '';
+        description = "OpenAI-compatible endpoint of the Spark (key-gated).";
       };
       apiKeyFile = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
@@ -184,9 +216,25 @@ in
               output = [ "text" ];
             };
           };
+          # Same engine and window, abliterated weights
+          # (~/DeepSeek-V4.1-Flash-1214-abliterated/start.sh on the Spark).
+          "DeepSeek-V4.1-Flash-1214-abliterated" = {
+            name = "DeepSeek V4.1 Flash abliterated (DGX Spark, 1M, vision)";
+            limit = {
+              context = 1048576;
+              output = 131072;
+            };
+            modalities = {
+              input = [
+                "text"
+                "image"
+              ];
+              output = [ "text" ];
+            };
+          };
           # Staged on the Spark beside DeepSeek (~/Inkling-2-Mini/start.sh,
-          # vLLM): same port and key, so this provider serves whichever of
-          # the two is running. vLLM caps the window at 256k on the Spark.
+          # vLLM): same port and key, so this provider serves whichever model
+          # is running. vLLM caps the window at 256k on the Spark.
           "Inkling-2-Mini" = {
             name = "Inkling 2 Mini (DGX Spark, 256k, vision)";
             limit = {
@@ -322,6 +370,55 @@ in
             rm -f "$tmp"
           fi
         '';
+      })
+
+      (lib.mkIf (dgx.enable && dgx.tunnel.enable) {
+        systemd.user.services.dgx-spark-tunnel = {
+          Unit.Description = "SSH forward to the DGX Spark API (${dgx.tunnel.sshHost})";
+          Service = {
+            # The host entry's ProxyCommand (sh, nc, and ssh again for the
+            # ionos1 fallback) needs these on PATH.
+            Environment = [
+              "PATH=${
+                lib.makeBinPath [
+                  pkgs.openssh
+                  pkgs.netcat-openbsd
+                  pkgs.coreutils
+                  pkgs.bash
+                ]
+              }"
+            ];
+            # Keepalives make a dead path visible within a minute; Restart
+            # brings the forward back after network changes or a reboot of
+            # the Spark. No connection sharing, so the forward does not live
+            # and die inside an interactive session's master.
+            ExecStart = lib.escapeShellArgs [
+              (lib.getExe' pkgs.openssh "ssh")
+              "-N"
+              "-o"
+              "BatchMode=yes"
+              "-o"
+              "ExitOnForwardFailure=yes"
+              "-o"
+              "ConnectTimeout=15"
+              "-o"
+              "ServerAliveInterval=15"
+              "-o"
+              "ServerAliveCountMax=3"
+              "-o"
+              "ControlMaster=no"
+              "-o"
+              "ControlPath=none"
+              "-L"
+              "127.0.0.1:${toString dgx.tunnel.localPort}:127.0.0.1:8888"
+              dgx.tunnel.sshHost
+            ];
+            Restart = "always";
+            RestartSec = 20;
+          };
+          Unit.StartLimitIntervalSec = 0;
+          Install.WantedBy = [ "default.target" ];
+        };
       })
 
       (lib.mkIf cfg.pctx.enable {
