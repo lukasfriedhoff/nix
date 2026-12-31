@@ -34,6 +34,9 @@
         "10.0.10.0/23"
         "192.168.88.0/24"
         "172.16.0.0/16"
+        # DGX Spark at a third-party site: the kiosk RB5009 holds the WireGuard
+        # client into that network (wg-dgx) and masquerades into it.
+        "192.168.10.22/32"
       ];
       description = "Networks reachable over the homelab WireGuard peer.";
     };
