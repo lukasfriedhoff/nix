@@ -59,8 +59,6 @@
 
   # Match tux-h4xx-01 behavior: start homelab WireGuard from the user session.
   lukasf.wireguard.homelab.userUnit.enable = true;
-  # WireGuard to the DGX Spark's network (modules/features/wireguard-dgx); shared key, one desktop at a time.
-  lukasf.wireguard.dgx.enable = true;
 
   desktop.gaming.defaultRenderer = "nvidia";
 

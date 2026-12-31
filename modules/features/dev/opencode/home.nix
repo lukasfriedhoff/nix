@@ -161,7 +161,7 @@ in
             Reach the API through an on-demand SSH forward (user socket
             dgx-spark-tunnel) instead of plain HTTP to the public port. It
             rides on the `dgx` SSH host entry, so it works wherever SSH does
-            (including the ionos1 fallback in resources/ssh/hosts/shared.nix),
+            (over wg-homelab, direct, or through ionos1: see resources/ssh/hosts/shared.nix),
             and the key and prompts no longer cross the network in clear.
           '';
         };
@@ -380,9 +380,8 @@ in
         {
           # On demand: the socket listens all the time, the first connection
           # starts the proxy, which pulls up the SSH forward. The proxy exits
-          # after 15 idle minutes and the forward stops with it. An idle
-          # desktop sends nothing, which matters on the shared-key wg-dgx
-          # tunnel (one desktop at a time).
+          # after 15 idle minutes and the forward stops with it, so an idle
+          # desktop holds no connection to the Spark.
           systemd.user.sockets.dgx-spark-tunnel = {
             Unit.Description = "DGX Spark API on 127.0.0.1:${toString dgx.tunnel.localPort}";
             Socket.ListenStream = "127.0.0.1:${toString dgx.tunnel.localPort}";

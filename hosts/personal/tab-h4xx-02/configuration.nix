@@ -58,8 +58,6 @@
     enable = true;
     address = "10.1.90.3/24";
   };
-  # WireGuard to the DGX Spark's network (modules/features/wireguard-dgx); shared key, one desktop at a time.
-  lukasf.wireguard.dgx.enable = true;
 
   # Enable gaming support for the ASUS Vivobook
   desktop.gaming = {

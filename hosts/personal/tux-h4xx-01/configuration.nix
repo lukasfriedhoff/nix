@@ -119,8 +119,6 @@
   # Keep WireGuard system-managed so homelab DNS and remote builders are
   # available before rebuilds and other privileged automation.
   lukasf.wireguard.homelab.userUnit.enable = false;
-  # WireGuard to the DGX Spark's network (modules/features/wireguard-dgx); shared key, one desktop at a time.
-  lukasf.wireguard.dgx.enable = true;
 
   desktop.gaming = {
     defaultRenderer = "nvidia";
