@@ -158,7 +158,7 @@ in
           default = pkgs.stdenv.hostPlatform.isLinux;
           defaultText = lib.literalExpression "pkgs.stdenv.hostPlatform.isLinux";
           description = ''
-            Reach the API through a persistent SSH forward (user service
+            Reach the API through an on-demand SSH forward (user socket
             dgx-spark-tunnel) instead of plain HTTP to the public port. It
             rides on the `dgx` SSH host entry, so it works wherever SSH does
             (including the ionos1 fallback in resources/ssh/hosts/shared.nix),
@@ -372,54 +372,87 @@ in
         '';
       })
 
-      (lib.mkIf (dgx.enable && dgx.tunnel.enable) {
-        systemd.user.services.dgx-spark-tunnel = {
-          Unit.Description = "SSH forward to the DGX Spark API (${dgx.tunnel.sshHost})";
-          Service = {
-            # The host entry's ProxyCommand (sh, nc, and ssh again for the
-            # ionos1 fallback) needs these on PATH.
-            Environment = [
-              "PATH=${
-                lib.makeBinPath [
-                  pkgs.openssh
-                  pkgs.netcat-openbsd
-                  pkgs.coreutils
-                  pkgs.bash
-                ]
-              }"
-            ];
-            # Keepalives make a dead path visible within a minute; Restart
-            # brings the forward back after network changes or a reboot of
-            # the Spark. No connection sharing, so the forward does not live
-            # and die inside an interactive session's master.
-            ExecStart = lib.escapeShellArgs [
-              (lib.getExe' pkgs.openssh "ssh")
-              "-N"
-              "-o"
-              "BatchMode=yes"
-              "-o"
-              "ExitOnForwardFailure=yes"
-              "-o"
-              "ConnectTimeout=15"
-              "-o"
-              "ServerAliveInterval=15"
-              "-o"
-              "ServerAliveCountMax=3"
-              "-o"
-              "ControlMaster=no"
-              "-o"
-              "ControlPath=none"
-              "-L"
-              "127.0.0.1:${toString dgx.tunnel.localPort}:127.0.0.1:8888"
-              dgx.tunnel.sshHost
-            ];
-            Restart = "always";
-            RestartSec = 20;
+      (lib.mkIf (dgx.enable && dgx.tunnel.enable) (
+        let
+          # ssh forwards here; the socket on localPort hands connections on.
+          innerPort = toString (dgx.tunnel.localPort + 1);
+        in
+        {
+          # On demand: the socket listens all the time, the first connection
+          # starts the proxy, which pulls up the SSH forward. The proxy exits
+          # after 15 idle minutes and the forward stops with it. An idle
+          # desktop sends nothing, which matters on the shared-key wg-dgx
+          # tunnel (one desktop at a time).
+          systemd.user.sockets.dgx-spark-tunnel = {
+            Unit.Description = "DGX Spark API on 127.0.0.1:${toString dgx.tunnel.localPort}";
+            Socket.ListenStream = "127.0.0.1:${toString dgx.tunnel.localPort}";
+            Install.WantedBy = [ "sockets.target" ];
           };
-          Unit.StartLimitIntervalSec = 0;
-          Install.WantedBy = [ "default.target" ];
-        };
-      })
+
+          systemd.user.services.dgx-spark-tunnel = {
+            Unit = {
+              Description = "Proxy to the DGX Spark SSH forward";
+              Requires = [ "dgx-spark-ssh.service" ];
+              After = [ "dgx-spark-ssh.service" ];
+            };
+            Service.ExecStart = lib.escapeShellArgs [
+              "${pkgs.systemd}/lib/systemd/systemd-socket-proxyd"
+              "--exit-idle-time=15min"
+              "127.0.0.1:${innerPort}"
+            ];
+          };
+
+          systemd.user.services.dgx-spark-ssh = {
+            Unit = {
+              Description = "SSH forward to the DGX Spark API (${dgx.tunnel.sshHost})";
+              StopWhenUnneeded = true;
+            };
+            Service = {
+              # The host entry's ProxyCommand (sh, nc, and ssh again for the
+              # ionos1 fallback) needs these on PATH.
+              Environment = [
+                "PATH=${
+                  lib.makeBinPath [
+                    pkgs.openssh
+                    pkgs.netcat-openbsd
+                    pkgs.coreutils
+                    pkgs.bash
+                  ]
+                }"
+              ];
+              # Keepalives make a dead path visible within a minute. No
+              # connection sharing, so the forward does not live and die
+              # inside an interactive session's master.
+              ExecStart = lib.escapeShellArgs [
+                (lib.getExe' pkgs.openssh "ssh")
+                "-N"
+                "-o"
+                "BatchMode=yes"
+                "-o"
+                "ExitOnForwardFailure=yes"
+                "-o"
+                "ConnectTimeout=15"
+                "-o"
+                "ServerAliveInterval=15"
+                "-o"
+                "ServerAliveCountMax=3"
+                "-o"
+                "ControlMaster=no"
+                "-o"
+                "ControlPath=none"
+                "-L"
+                "127.0.0.1:${innerPort}:127.0.0.1:8888"
+                dgx.tunnel.sshHost
+              ];
+              # Hold the proxy back until the forward listens (the ProxyCommand
+              # can take up to 6 s before the SSH handshake even starts).
+              ExecStartPost = "${pkgs.bash}/bin/bash -c 'for i in $(seq 1 60); do (echo > /dev/tcp/127.0.0.1/${innerPort}) 2>/dev/null && exit 0; sleep 0.5; done; exit 1'";
+              Restart = "on-failure";
+              RestartSec = 5;
+            };
+          };
+        }
+      ))
 
       (lib.mkIf cfg.pctx.enable {
         # pctx is itself a Code Mode runtime (few tools, sandboxed execution
