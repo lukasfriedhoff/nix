@@ -20,6 +20,7 @@ let
   pin = name: version: "${name}@${version}";
 
   dgx = cfg.dgxSpark;
+  sparkPruneMax = m: lib.min dgx.pruneAbove ((m.limit.context or dgx.pruneAbove) * 3 / 4);
   # Decrypted at activation; opencode reads it via {file:} at startup, so
   # the key never enters the store or the generated opencode.json.
   dgxKeyPath = "${config.xdg.configHome}/secrets/dgx-spark-api-key";
@@ -189,6 +190,21 @@ in
         '';
         description = "OpenAI-compatible endpoint of the Spark (key-gated).";
       };
+      pruneAbove = lib.mkOption {
+        type = lib.types.int;
+        default = 200000;
+        description = ''
+          Prompt size in tokens above which DCP pushes the model to compress
+          when a Spark model is selected (capped at 3/4 of the model's
+          window); reminders start at half of it. Without this the Spark
+          models inherit `contextLimit`, which is sized for the small local
+          default model: on a 150k-400k token session DCP then nudges after
+          nearly every step, and more than half of the model's time goes
+          into `compress` calls (measured 2026-12-31: 165 of 316 steps).
+          Keep it well under the 1M window: warm requests cost the same at
+          any size, but a cold read runs at about 1,400 tokens/s.
+        '';
+      };
       apiKeyFile = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
         default = if secrets ? shared then "${secrets.shared}/dgx-spark/api-key.txt" else null;
@@ -311,6 +327,15 @@ in
           compress = {
             minContextLimit = cfg.contextLimit / 2;
             maxContextLimit = cfg.contextLimit * 3 / 4;
+          }
+          # Per-model overrides win over the global pair above.
+          // lib.optionalAttrs dgx.enable {
+            modelMaxLimits = lib.mapAttrs' (
+              id: m: lib.nameValuePair "dgx-spark/${id}" (sparkPruneMax m)
+            ) dgx.models;
+            modelMinLimits = lib.mapAttrs' (
+              id: m: lib.nameValuePair "dgx-spark/${id}" (sparkPruneMax m / 2)
+            ) dgx.models;
           };
         };
       })
