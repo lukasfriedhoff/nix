@@ -120,7 +120,10 @@
         "installTools": {
           "nix": {}
         }
-      }
+      },
+      "prBodyNotes": [
+        "**Before merging:** CI only evaluates. Build `.#nixosConfigurations.tux-h4xx-01.config.system.build.toplevel` first; nixos-unstable regularly ships packages that do not compile (workarounds go in `overlays/nixpkgs-workarounds.nix`)."
+      ]
     },
     {
       "description": "The deploy agent on every server.",

@@ -74,6 +74,17 @@ in
       python-gnupg = python-prev.python-gnupg.overridePythonAttrs (_old: {
         doCheck = false;
       });
+
+      # The test resolves /usr/share/zoneinfo, which the build sandbox lacks.
+      proton-vpn-api-core =
+        if prev.lib.versionAtLeast python-prev.proton-vpn-api-core.version "7" then
+          python-prev.proton-vpn-api-core.overridePythonAttrs (old: {
+            disabledTests = (old.disabledTests or [ ]) ++ [
+              "test_get_local_timezone_extracts_the_zone_name_from_the_localtime_path"
+            ];
+          })
+        else
+          python-prev.proton-vpn-api-core;
     })
   ];
 
@@ -86,4 +97,18 @@ in
       preConfigure = (old.preConfigure or "") + fixedI686WaylandPkgConfig;
     });
   };
+
+  # wl-clipboard-rs 0.9.0 (vendored by stu) no longer type-checks on the Rust in
+  # nixos-unstable: `Result<_, _>` is now inferred as `Result<!, _>`. Drop this
+  # once nixpkgs' stu vendors a fixed wl-clipboard-rs.
+  stu =
+    if prev.lib.versionAtLeast prev.rustc.version "1.100.1" then
+      prev.stu.overrideAttrs (old: {
+        postPatch = (old.postPatch or "") + ''
+          substituteInPlace "$cargoDepsCopy"/source-registry-0/wl-clipboard-rs-0.9.0/src/copy.rs \
+            --replace-fail 'let result: Result<_, _> = results' 'let result: Result<(), _> = results'
+        '';
+      })
+    else
+      prev.stu;
 }
