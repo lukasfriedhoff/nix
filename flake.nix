@@ -419,11 +419,7 @@
           ];
 
           # Etcd voters still on the previous nixpkgs (see nixpkgs-hold).
-          nixpkgsHoldHosts = [
-            "srv4"
-            "srv8"
-            "srv9"
-          ];
+          nixpkgsHoldHosts = [ "srv9" ];
 
           mkNixosHostWith =
             pkgsInput: profile: extraModules:
