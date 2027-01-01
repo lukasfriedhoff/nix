@@ -94,14 +94,12 @@ in
     usePasswordAuth = false;
   };
 
+  lukasf.loginPassword.enable = true;
   users.groups.sudo = { };
   users.users = {
     root = {
-      initialHashedPassword = lib.mkForce null;
-      hashedPasswordFile = config.sops.secrets."login-password-hash".path;
       openssh.authorizedKeys.keyFiles = [ ./initrd-authorized.pub ];
     };
-    nixos.openssh.authorizedKeys.keyFiles = [ ./initrd-authorized.pub ];
     lukasf = {
       isNormalUser = true;
       group = "users";
@@ -109,7 +107,6 @@ in
         "sudo"
         "wheel"
       ];
-      hashedPasswordFile = config.sops.secrets."login-password-hash".path;
     };
   };
 
@@ -219,11 +216,6 @@ in
       format = "binary";
       mode = "0400";
       owner = "root";
-    };
-    "login-password-hash" = {
-      sopsFile = "${secrets.profileShared}/login-password-hash.txt";
-      format = "binary";
-      neededForUsers = true;
     };
   };
 }
