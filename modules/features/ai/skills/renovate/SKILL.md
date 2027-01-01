@@ -11,9 +11,13 @@ has two traps that make it silently look like "no PRs" — read both before runn
 ## How it runs here
 - **GitHub Actions**, not the hosted Renovate app: `flux-apps/.github/workflows/renovate.yml`,
   cron `23 5 * * *` (daily 05:23 UTC).
-- **Scope is only two repos** — `RENOVATE_REPOSITORIES: "lukasfriedhoff/flux-apps,lukasfriedhoff/flux-cluster"`.
-  nix, flux-app-media, logDay, etc. are NOT managed by Renovate (don't expect PRs there).
-- Config: `flux-apps/renovate.json` and `flux-cluster/renovate.json`.
+- **Scope** is `RENOVATE_REPOSITORIES` in that workflow: flux-apps, flux-cluster,
+  flux-app-media, mautrix-images and (since 2027-01-01) nix.
+- Config: `renovate.json` at the root of each repo.
+- **nix** opens PRs on Mondays: `server flake inputs`, `desktop flake inputs`, `comin`
+  and the CI image. `develop` is production, so read the "Before merging" note in the
+  PR body. To run it on another day, dispatch the workflow with `ignore_schedule=true`.
+  A new flake input must be added to one of the update commands in `nix/renovate.json`.
 - `flux-apps-monitoring` is **not** a GitHub repo under that name (gh returns a 404) — local/other remote only.
 
 ## Trap 1 — `gh` is not in PATH; NEVER swallow stderr
@@ -81,8 +85,8 @@ Traps that already burned a session:
 - Nextcloud app majors: verify NC-compat against
   `apps.nextcloud.com/api/v1/platform/<ver>/apps.json` before merging —
   external v10 / impersonate v6 / richdocuments v12 are NC35-only.
-- The fix-nextcloud-app-pins.mjs postUpgradeTask corrects helm-release.yaml
-  but MANGLES verify-custom-apps.yaml URLs (version-dir bumped, filename
-  kept) — inspect that file in every nextcloud pin PR diff.
+- Until 2027-01-01 fix-nextcloud-app-pins.mjs skipped verify-custom-apps.yaml
+  (version dir bumped, old filename and sha256 kept). Fixed; PR branches created
+  before that still carry the broken URLs.
 - Merge conflicts after sibling merges: 405 from the merge API; update
   branch via API or apply directly on main.

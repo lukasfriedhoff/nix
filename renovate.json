@@ -1,0 +1,158 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Run from flux-apps/.github/workflows/renovate.yml against Forgejo. Never automerge: develop is production, CI promotes it to every server. Renovate's own nix manager is not used: it only refreshes branch-following inputs via a full `nix flake update`, which needs the private nix-secrets input, and it misreads inputs whose flake.lock node is suffixed (nixpkgs_5). Instead one branch head per group is tracked, and a postUpgradeTask updates that group's inputs. Add new flake inputs to one of the two update commands below.",
+  "extends": [
+    "config:recommended",
+    ":semanticCommits"
+  ],
+  "labels": [
+    "renovate"
+  ],
+  "automerge": false,
+  "timezone": "Europe/Berlin",
+  "schedule": [
+    "* * * * 1"
+  ],
+  "prConcurrentLimit": 5,
+  "prHourlyLimit": 0,
+  "enabledManagers": [
+    "github-actions",
+    "custom.regex"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Trigger for the server inputs: the CI bootstrap pin, which follows the same branch as the nixpkgs input. Change currentValueTemplate together with nixpkgs.url.",
+      "managerFilePatterns": [
+        "/^\\.forgejo/workflows/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "BOOTSTRAP_NIXPKGS: github:nixos/nixpkgs/(?<currentDigest>[0-9a-f]{40})"
+      ],
+      "depNameTemplate": "nixpkgs",
+      "packageNameTemplate": "https://github.com/NixOS/nixpkgs",
+      "currentValueTemplate": "nixos-26.05",
+      "datasourceTemplate": "git-refs",
+      "versioningTemplate": "git"
+    },
+    {
+      "customType": "regex",
+      "description": "Trigger for the desktop and tooling inputs: the locked nixos-unstable rev. The postUpgradeTask rewrites the whole lock entry, hash included.",
+      "managerFilePatterns": [
+        "/^flake\\.lock$/"
+      ],
+      "matchStrings": [
+        "\"nixos-unstable\": \\{\\s*\"locked\": \\{[^}]*?\"rev\": \"(?<currentDigest>[0-9a-f]{40})\""
+      ],
+      "depNameTemplate": "nixos-unstable",
+      "packageNameTemplate": "https://github.com/NixOS/nixpkgs",
+      "currentValueTemplate": "nixos-unstable",
+      "datasourceTemplate": "git-refs",
+      "versioningTemplate": "git"
+    },
+    {
+      "customType": "regex",
+      "description": "comin is pinned to a release tag in flake.nix.",
+      "managerFilePatterns": [
+        "/^flake\\.nix$/"
+      ],
+      "matchStrings": [
+        "comin\\.url = \"github:(?<depName>nlewo/comin)/(?<currentValue>v[0-9.]+)\""
+      ],
+      "datasourceTemplate": "github-tags"
+    },
+    {
+      "customType": "regex",
+      "description": "The CI store volume is named after the nixos/nix image tag and must move with it (an old volume shadows the new image's nix).",
+      "managerFilePatterns": [
+        "/^\\.forgejo/workflows/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "ci-nix-store-(?<currentValue>[0-9.]+):/nix"
+      ],
+      "depNameTemplate": "nixos/nix",
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Server package set and the inputs every host shares.",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchDepNames": [
+        "nixpkgs"
+      ],
+      "groupName": "server flake inputs",
+      "postUpgradeTasks": {
+        "commands": [
+          "nix --extra-experimental-features 'nix-command flakes' flake update nixpkgs treefmt-nix home-manager stylix darwin disko sops-nix flake-parts nixos-facter-modules"
+        ],
+        "fileFilters": [
+          "flake.lock"
+        ],
+        "executionMode": "branch",
+        "installTools": {
+          "nix": {}
+        }
+      },
+      "prBodyNotes": [
+        "**Before merging:** compare `systemd.units.\"k3s.service\".unit` for srv1, srv8 and srv9 between `develop` and this branch. If it changes, do not merge directly, because comin would restart every etcd voter at once: roll one voter per push with `nixpkgs-hold` / `nixpkgsHoldHosts` (see `flake.nix`)."
+      ]
+    },
+    {
+      "description": "Desktops on nixos-unstable, CLI tools and agent skills.",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchDepNames": [
+        "nixos-unstable"
+      ],
+      "groupName": "desktop flake inputs",
+      "postUpgradeTasks": {
+        "commands": [
+          "nix --extra-experimental-features 'nix-command flakes' flake update nixos-unstable nixpkgs-unstable home-manager-unstable stylix-unstable nix-vscode-extensions sofka witr mac-app-util anthropic-skills community-claude-skills flux-agent-skills i-have-adhd-skill nixos-management-skill"
+        ],
+        "fileFilters": [
+          "flake.lock"
+        ],
+        "executionMode": "branch",
+        "installTools": {
+          "nix": {}
+        }
+      }
+    },
+    {
+      "description": "The deploy agent on every server.",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchDepNames": [
+        "nlewo/comin"
+      ],
+      "groupName": "comin",
+      "postUpgradeTasks": {
+        "commands": [
+          "nix --extra-experimental-features 'nix-command flakes' flake update comin"
+        ],
+        "fileFilters": [
+          "flake.lock"
+        ],
+        "executionMode": "branch",
+        "installTools": {
+          "nix": {}
+        }
+      },
+      "prBodyNotes": [
+        "**Before merging:** releases after v0.15.0 no longer provide their own package; add `comin.overlays.default` first (see `flake.nix`)."
+      ]
+    },
+    {
+      "description": "CI image tag and store volume name move together.",
+      "matchDepNames": [
+        "nixos/nix"
+      ],
+      "groupName": "nixos/nix CI image"
+    }
+  ]
+}
