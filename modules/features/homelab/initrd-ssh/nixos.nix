@@ -6,9 +6,6 @@
 
 let
   cfg = config.homelab.initrdSsh;
-  # TEMPORARY: hosts held on 26.05 (nixpkgsHoldHosts) keep their scripted
-  # stage 1 until they roll. Remove with the last held host.
-  scriptedStage1 = lib.versionOlder lib.trivial.release "26.11";
 in
 {
   options.homelab.initrdSsh = {
@@ -81,50 +78,46 @@ in
           authorizedKey = builtins.readFile cfg.authorizedKeyFile;
         in
         {
-          boot.initrd.systemd =
-            if scriptedStage1 then
-              { enable = lib.mkDefault false; }
-            else
-              {
-                # One explicit unit instead of the ones NixOS derives from
-                # networking.interfaces: those describe the stage 2 bridges and
-                # VLANs, none of which exist while the disk is still locked.
-                network = {
-                  netdevs = lib.mkForce { };
-                  networks = lib.mkForce {
-                    "10-unlock" = {
-                      matchConfig =
-                        if cfg.interface != null then
-                          { Name = cfg.interface; }
-                        else
-                          {
-                            Type = "ether";
-                            Kind = "!*";
-                          };
-                      networkConfig = {
-                        # Drop the address before stage 2 enslaves the port.
-                        KeepConfiguration = false;
-                        IPv6AcceptRA = false;
-                      }
-                      // (
-                        if cfg.address != null then
-                          {
-                            Address = cfg.address;
-                            Gateway = cfg.gateway;
-                          }
-                        else
-                          { DHCP = "ipv4"; }
-                      );
-                      # The router's reservations match option 61 as 01 + MAC;
-                      # networkd would send a DUID by default.
-                      dhcpV4Config = lib.mkIf (cfg.address == null) {
-                        ClientIdentifier = "mac";
-                        Hostname = config.networking.hostName;
+          boot.initrd.systemd = {
+            # One explicit unit instead of the ones NixOS derives from
+            # networking.interfaces: those describe the stage 2 bridges and
+            # VLANs, none of which exist while the disk is still locked.
+            network = {
+              netdevs = lib.mkForce { };
+              networks = lib.mkForce {
+                "10-unlock" = {
+                  matchConfig =
+                    if cfg.interface != null then
+                      { Name = cfg.interface; }
+                    else
+                      {
+                        Type = "ether";
+                        Kind = "!*";
                       };
-                    };
+                  networkConfig = {
+                    # Drop the address before stage 2 enslaves the port.
+                    KeepConfiguration = false;
+                    IPv6AcceptRA = false;
+                  }
+                  // (
+                    if cfg.address != null then
+                      {
+                        Address = cfg.address;
+                        Gateway = cfg.gateway;
+                      }
+                    else
+                      { DHCP = "ipv4"; }
+                  );
+                  # The router's reservations match option 61 as 01 + MAC;
+                  # networkd would send a DUID by default.
+                  dhcpV4Config = lib.mkIf (cfg.address == null) {
+                    ClientIdentifier = "mac";
+                    Hostname = config.networking.hostName;
                   };
                 };
               };
+            };
+          };
 
           boot.initrd.network = {
             enable = true;

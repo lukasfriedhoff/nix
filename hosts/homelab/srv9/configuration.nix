@@ -25,11 +25,8 @@ let
   # reservation for managementAddress is bound to managementMac — eno1np0's
   # burned-in address, which no RJ45 port presents in stage 1 (eno3 is
   # e4:43:4b:f2:1a:62 and drew a pool lease on 2026-11-11). Stage 1 therefore
-  # gets a static address on eno3 via the kernel `ip=` parameter (consumed by
-  # klibc ipconfig; the NixOS kernel has IP_PNP=n) and runs no DHCP at all.
-  # boot.initrd.network.flushBeforeStage2 (default true) drops it again before
-  # the bond takes the port over; in stage 2 the 40-eno3 bond-member unit
-  # outranks the 70-eno3 unit systemd-network-generator derives from `ip=`.
+  # gets a static address on eno3 (homelab.initrdSsh.address) and runs no DHCP;
+  # the address is dropped again before the bond takes the port over.
   # Cable the first RJ45 port (Gb1/eno3) — remote unlock depends on it.
   initrdUnlockInterface = "eno3";
   systemDiskId = "scsi-35002538b11337b60";
@@ -121,10 +118,6 @@ in
       systemd-boot.enable = true;
       efi.canTouchEfiVariables = true;
     };
-    # <client-ip>:<server-ip>:<gateway>:<netmask>:<hostname>:<device>:<autoconf>
-    kernelParams = lib.optionals (lib.versionOlder lib.trivial.release "26.11") [
-      "ip=${managementAddress}::${managementGateway}:255.255.255.0:${hostName}:${initrdUnlockInterface}:off"
-    ];
     initrd = {
       availableKernelModules = lib.mkAfter [
         "i40e"
@@ -136,13 +129,6 @@ in
         "igb"
         "megaraid_sas"
       ];
-      # The `ip=` line above is the whole stage-1 network config. With udhcpc
-      # on, nixpkgs' initrd-network.nix loops `udhcpc -i $iface … <extraArgs>`
-      # over every NIC in /sys/class/net; a trailing `-i eno3` only redirected
-      # all four runs at eno3, whose own MAC has no reservation (pool lease).
-      network = lib.optionalAttrs (lib.versionOlder lib.trivial.release "26.11") {
-        udhcpc.enable = false;
-      };
       luks.devices = lib.mkForce {
         cryptroot = {
           device = "/dev/disk/by-id/${systemDiskId}-part2";
@@ -156,14 +142,8 @@ in
   # swap partition stays dormant.
   swapDevices = lib.mkForce [ ];
 
-  # Stage 1 runs DHCP on every NIC while networking.useDHCP is on, regardless
-  # of udhcpc.enable; with it off, only the per-interface DHCP entries remain
-  # (the brvlan* bridges from homelab.vlanBridges and the stale eno1np0.*
-  # VLAN entries in facter.json — none exist in the initrd, so they fail
-  # instantly without a lease). Runtime no-op: every physical port already
-  # has its own networkd unit — eno3/eno4 via the bond, and the uncabled 10G
-  # ports below, which nixos-facter defaults to DHCP (each would otherwise
-  # spend ~9 s at the unlock prompt waiting for a lease that never comes).
+  # Every physical port has its own networkd unit: eno3/eno4 via the bond, and
+  # the uncabled 10G ports below, which nixos-facter defaults to DHCP.
   networking.useDHCP = false;
   networking.interfaces = {
     eno1np0.useDHCP = false;

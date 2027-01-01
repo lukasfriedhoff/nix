@@ -66,35 +66,12 @@ in
     interface = "enp4s0";
   };
 
-  # TEMPORARY: scripted stage 1, until srv8 leaves nixpkgsHoldHosts.
-  # Pin udhcpc to enp4s0 (igc, mgmt MAC 1c:83:41:33:1b:37). The wrapper script
-  # in nixpkgs initrd-network.nix runs `udhcpc -i $iface … ${udhcpcArgs}` and
-  # iterates over every NIC found in /sys/class/net; a trailing `-i enp4s0`
-  # overrides the loop variable so DHCP always goes out the cabled port instead
-  # of eno1 (r8169) which currently has no carrier.
-  boot.initrd.network = lib.optionalAttrs (lib.versionOlder lib.trivial.release "26.11") {
-    udhcpc.enable = true;
-    udhcpc.extraArgs = [
-      "-i"
-      "enp4s0"
-      "-t"
-      "20"
-      "-T"
-      "3"
-      "-x"
-      "0x3d:011c8341331b37"
-      "-x"
-      "hostname:srv8"
-    ];
-  };
   boot.initrd.availableKernelModules = lib.mkAfter [
     "igc"
     "r8169"
     "r8152"
   ];
-  # Force-load the Intel 2.5G driver early so enp4s0 is in /sys/class/net by
-  # the time the DHCP loop runs (availableKernelModules waits for a udev
-  # device-trigger match, which has been racing the network setup).
+  # Force-load the Intel 2.5G driver early: remote unlock depends on enp4s0.
   boot.initrd.kernelModules = [ "igc" ];
 
   # Only cryptroot is unlocked in initrd. Disko registers every LUKS content
