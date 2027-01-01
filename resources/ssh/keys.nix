@@ -105,6 +105,12 @@
     path = ".ssh/personal/srv2-personal-mgmt";
     scope = "personal";
   }
+  # Rotated 2027-01-01, the old key is no longer accepted by the router.
+  {
+    secret = "ssh/labrouter.priv";
+    path = ".ssh/personal/labrouter";
+    scope = "personal";
+  }
   {
     secret = "ssh/mikrotikrb5009.priv";
     path = ".ssh/personal/mikrotikrb5009";

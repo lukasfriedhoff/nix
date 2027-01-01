@@ -40,10 +40,13 @@
     identityFile = "~/.ssh/personal/ionos2";
   }
   {
-    match = "router01.h4xx.local";
-    alias = "router01.h4xx.local";
+    # OpenWrt lab router (LabRouterBuero, TP-Link Archer C7), gateway of the
+    # 10.0.11.0/24 lab network. Formerly listed as router01.h4xx.local.
+    match = "labrouter";
+    alias = "labrouter";
+    hostName = "10.0.11.254";
     user = "root";
-    identityFile = "~/.ssh/personal/router01.h4xx.local";
+    keyName = "labrouter";
   }
   {
     match = "nas01";
