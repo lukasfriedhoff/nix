@@ -28,7 +28,7 @@ jobs:
       # deploy key on lukasfriedhoff/nix-secrets and store its private half
       # as the NIX_SECRETS_DEPLOY_KEY repository secret.
       - name: Set up SSH for the nix-secrets input
-        uses: webfactory/ssh-agent@v0.9.0
+        uses: webfactory/ssh-agent@v0.10.0
         with:
           ssh-private-key: ${{ secrets.NIX_SECRETS_DEPLOY_KEY }}
 
