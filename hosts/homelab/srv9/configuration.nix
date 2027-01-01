@@ -31,7 +31,6 @@ let
   initrdUnlockInterface = "eno3";
   systemDiskId = "scsi-35002538b11337b60";
   k3sTokenSecret = "${secrets.primary}/k3s-server-token.txt";
-  loginPasswordHashSecret = "${secrets.primary}/login-password-hash.txt";
   hasK3sToken = builtins.pathExists k3sTokenSecret;
 in
 {
@@ -96,11 +95,8 @@ in
 
   users.users = {
     root = {
-      initialHashedPassword = lib.mkForce null;
-      hashedPasswordFile = config.sops.secrets."srv9-login-password-hash".path;
       openssh.authorizedKeys.keyFiles = [ ./initrd-authorized.pub ];
     };
-    nixos.openssh.authorizedKeys.keyFiles = [ ./initrd-authorized.pub ];
     lukasf = {
       isNormalUser = true;
       group = "users";
@@ -108,9 +104,9 @@ in
         "sudo"
         "wheel"
       ];
-      hashedPasswordFile = config.sops.secrets."srv9-login-password-hash".path;
     };
   };
+  lukasf.loginPassword.enable = true;
   users.groups.sudo = { };
 
   boot = {
@@ -166,11 +162,6 @@ in
     "flux-sops-age-key" = {
       sopsFile = "${secrets.primary}/flux-sops-age.key";
       format = "binary";
-    };
-    "srv9-login-password-hash" = {
-      sopsFile = loginPasswordHashSecret;
-      format = "binary";
-      neededForUsers = true;
     };
     "k3s-server-token" = lib.mkIf hasK3sToken {
       sopsFile = k3sTokenSecret;
