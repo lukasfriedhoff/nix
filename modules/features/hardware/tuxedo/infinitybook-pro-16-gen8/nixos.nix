@@ -120,16 +120,21 @@ in
 
     programs.gamemode.enable = true;
 
-    # nvidia-smi clock locks do not survive a reboot or a suspend cycle.
+    # Re-apply the lock at boot and after every resume. NixOS 26.05 removed
+    # post-resume.target, so hook the sleep services themselves: ordered after
+    # them, the unit runs once the machine is awake again.
     systemd.services.nvidia-gpu-clock-lock = lib.mkIf cfg.gpuClockLock.enable {
       description = "Lock NVIDIA dGPU core clock range (Xid 79 workaround)";
       wantedBy = [
         "multi-user.target"
-        "post-resume.target"
+        "systemd-suspend.service"
+        "systemd-hibernate.service"
       ];
       after = [
         "systemd-modules-load.service"
-        "post-resume.target"
+        "systemd-suspend.service"
+        "systemd-hibernate.service"
+        "nvidia-resume.service"
       ];
       serviceConfig = {
         Type = "oneshot";
