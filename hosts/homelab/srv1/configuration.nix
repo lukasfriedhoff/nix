@@ -138,13 +138,8 @@ in
     ];
   };
 
+  lukasf.loginPassword.enable = true;
   users.groups.sudo = { };
-  sops.secrets."login-password-hash" = {
-    sopsFile = "${secrets.profileShared}/login-password-hash.txt";
-    format = "binary";
-    neededForUsers = true;
-  };
-
   users.users.lukasf = {
     isNormalUser = true;
     group = "users";
@@ -152,10 +147,5 @@ in
       "sudo"
       "wheel"
     ];
-    hashedPasswordFile = config.sops.secrets."login-password-hash".path;
-  };
-  users.users.root = {
-    initialHashedPassword = lib.mkForce null;
-    hashedPasswordFile = config.sops.secrets."login-password-hash".path;
   };
 }
