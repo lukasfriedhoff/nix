@@ -5,7 +5,6 @@
   authorizedKeyFile,
   bootstrap,
   longhornBind ? false,
-  macAddress,
   nodeIP,
   nodeName,
 }:
@@ -96,19 +95,6 @@ in
     enable = true;
     inherit authorizedKeyFile;
   };
-
-  boot.initrd.network.udhcpc.enable = true;
-  boot.initrd.network.udhcpc.extraArgs = [
-    "-t"
-    "20"
-    "-T"
-    "3"
-    "-x"
-    # DHCP option 61 (client identifier): 01 + mgmt MAC (no separators)
-    "0x3d:01${builtins.replaceStrings [ ":" ] [ "" ] macAddress}"
-    "-x"
-    "hostname:${shortName}"
-  ];
 
   homelab.kubernetes = {
     enable = true;

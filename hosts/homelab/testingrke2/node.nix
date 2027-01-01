@@ -1,7 +1,6 @@
 {
   authorizedKeyFile,
   bootstrap,
-  macAddress,
   nodeIndex,
   nodeIP,
   nodeName,
@@ -114,19 +113,6 @@ in
       "console=ttyS0,115200n8"
       "console=ttyS1,115200n8"
     ];
-    initrd.network.udhcpc = {
-      enable = true;
-      extraArgs = [
-        "-t"
-        "20"
-        "-T"
-        "3"
-        "-x"
-        "0x3d:01${builtins.replaceStrings [ ":" ] [ "" ] macAddress}"
-        "-x"
-        "hostname:${nodeName}"
-      ];
-    };
   };
 
   homelab.initrdSsh = {

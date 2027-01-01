@@ -68,7 +68,7 @@ concurrency:
 
 env:
   # Keep in sync with ci.yml.
-  BOOTSTRAP_NIXPKGS: github:nixos/nixpkgs/2709090f5307336e6701fbf51eec560a40a57d48
+  BOOTSTRAP_NIXPKGS: github:nixos/nixpkgs/32495c760d5d963a175b0048d9447612acc3574f
   IMAGE: harbor.h4xx.io/library/cloud-desktop
   ATTIC: https://attic.h4xx.io/homelab
 

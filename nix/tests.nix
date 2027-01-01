@@ -34,6 +34,85 @@
         '';
       };
 
+      # Remote LUKS unlock: a server that cannot do this stays down after a
+      # reboot. Waits past systemd's 90 s default device timeout first, and
+      # answers the prompt with the code scripts/homelab/unlock.sh sends.
+      initrdSshUnlockTest =
+        let
+          keys = pkgs.path + "/nixos/tests/initrd-network-ssh";
+          # Its own store path, so the closure of the VM image can carry it.
+          hostKey = builtins.path {
+            name = "ssh_host_ed25519_key";
+            path = keys + "/ssh_host_ed25519_key";
+          };
+        in
+        pkgs.testers.nixosTest {
+          name = "initrd-ssh-unlock";
+          nodes.server =
+            { config, lib, ... }:
+            {
+              imports = [ ../modules/features/homelab/initrd-ssh/nixos.nix ];
+              virtualisation = {
+                emptyDiskImages = [ 512 ];
+                useBootLoader = true;
+                mountHostNixStore = true;
+                useEFIBoot = true;
+              };
+              boot.loader.systemd-boot.enable = true;
+              environment.systemPackages = [ pkgs.cryptsetup ];
+              system.extraDependencies = [ hostKey ];
+              users.users.nixos.isNormalUser = true;
+              homelab.initrdSsh = {
+                enable = true;
+                authorizedKeyFile = keys + "/id_ed25519.pub";
+                hostKeys = [ (builtins.unsafeDiscardStringContext hostKey) ];
+                interface = "eth1";
+                address = "${config.networking.primaryIPAddress}/24";
+                gateway = "192.168.1.254";
+              };
+              specialisation.boot-luks.configuration = {
+                boot.initrd.luks.devices = lib.mkVMOverride { cryptroot.device = "/dev/vdb"; };
+                virtualisation.rootDevice = "/dev/mapper/cryptroot";
+              };
+              system.stateVersion = "26.05";
+            };
+          nodes.client = _: {
+            environment.etc.sshKey = {
+              source = keys + "/id_ed25519";
+              mode = "0600";
+            };
+            environment.etc."unlock-remote.sh".source = ../scripts/homelab/unlock-remote.sh;
+            system.stateVersion = "26.05";
+          };
+          testScript =
+            { nodes, ... }:
+            let
+              bootLuks = nodes.server.specialisation.boot-luks.configuration.system.build.toplevel;
+            in
+            ''
+              start_all()
+              client.wait_for_unit("network.target")
+              server.wait_for_unit("multi-user.target")
+              server.succeed("echo -n supersecret | cryptsetup luksFormat -q --iter-time=1 /dev/vdb -")
+              server.succeed("echo -n supersecret | cryptsetup luksOpen -q /dev/vdb cryptroot")
+              server.succeed("mkfs.ext4 /dev/mapper/cryptroot")
+              server.succeed("${bootLuks}/bin/switch-to-configuration boot")
+              server.succeed("sync")
+              server.crash()
+
+              server.start()
+              client.wait_until_succeeds("nc -z server 2222", timeout=120)
+              client.succeed("sleep 120")
+              client.succeed(
+                  ". /etc/unlock-remote.sh; echo -n supersecret | ssh -i /etc/sshKey -p 2222 "
+                  "-o StrictHostKeyChecking=no -o BatchMode=yes root@server \"$(unlock_remote_script)\" >&2"
+              )
+              server.wait_for_unit("multi-user.target")
+              assert "/dev/mapper/cryptroot on / type ext4" in server.succeed("mount")
+              client.fail("nc -z -w 3 server 2222")
+            '';
+        };
+
       gcRootsCleanerTest = pkgs.testers.nixosTest {
         name = "nix-gc-roots-cleaner";
         nodes.machine =
@@ -635,6 +714,7 @@
       linuxChecks = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (
         {
           pipewire-stack = pipewireTest;
+          initrd-ssh-unlock = initrdSshUnlockTest;
           nix-gc-roots-cleaner = gcRootsCleanerTest;
           nix-registry = nixRegistryTest;
           nix-free-space-floor = nixFreeSpaceFloorTest;

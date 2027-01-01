@@ -126,7 +126,7 @@ in
     # boot.initrd.network.flushBeforeStage2 drops the address again before
     # the bond takes the port over.
     # <client-ip>:<server-ip>:<gateway>:<netmask>:<hostname>:<device>:<autoconf>
-    kernelParams = [
+    kernelParams = lib.optionals (lib.versionOlder lib.trivial.release "26.11") [
       "ip=${initrdAddress}::${initrdGateway}:${initrdNetmask}:${hostName}:${initrdInterface}:off"
     ];
     initrd = {
@@ -137,7 +137,9 @@ in
       ];
       # ixgbe must be loaded before the stage-1 network setup runs.
       kernelModules = [ "ixgbe" ];
-      network.udhcpc.enable = false;
+      network = lib.optionalAttrs (lib.versionOlder lib.trivial.release "26.11") {
+        udhcpc.enable = false;
+      };
       # Only cryptroot is unlocked in initrd. Disko registers every LUKS
       # content type in boot.initrd.luks.devices, which would make stage 1
       # ask for eight Longhorn passphrases before the root prompt. Those are
@@ -154,6 +156,9 @@ in
   homelab.initrdSsh = {
     enable = true;
     authorizedKeyFile = ./initrd-authorized.pub;
+    interface = initrdInterface;
+    address = "${initrdAddress}/23";
+    gateway = initrdGateway;
   };
 
   # k8s node: no swap.

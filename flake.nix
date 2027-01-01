@@ -2,13 +2,13 @@
   description = "Lukas Friedhoff's Nix monorepo";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     # Rolling-update hold for the k3s etcd voters. A nixpkgs bump changes the
     # k3s unit on every server, and comin would restart all voters at once.
     # Hosts listed in `nixpkgsHoldHosts` keep building from this rev. To roll
     # a nixpkgs bump: point this at the outgoing nixpkgs rev, list srv8+srv9,
     # push (srv1 rolls), then drop one host per develop push.
-    nixpkgs-hold.url = "github:NixOS/nixpkgs/1f607aa79b6356ed45d3cd3c8079c196e79efa2c";
+    nixpkgs-hold.url = "github:NixOS/nixpkgs/2709090f5307336e6701fbf51eec560a40a57d48";
 
     # Rolling channel for the hosts built with `mkUnstableDesktopHost`. Home
     # Manager and Stylix must track the same release as nixpkgs, so they get
@@ -22,14 +22,14 @@
     flake-parts.url = "github:hercules-ci/flake-parts";
     treefmt-nix.url = "github:numtide/treefmt-nix";
     treefmt-nix.inputs.nixpkgs.follows = "nixpkgs";
-    home-manager.url = "github:nix-community/home-manager/release-26.05";
+    home-manager.url = "github:nix-community/home-manager/release-26.11";
     home-manager.inputs.nixpkgs.follows = "nixpkgs";
 
     # Keep Stylix on the matching release branch so its release checks align with Home Manager.
-    stylix.url = "github:nix-community/stylix/release-26.05";
+    stylix.url = "github:nix-community/stylix/release-26.11";
     stylix.inputs.nixpkgs.follows = "nixpkgs";
 
-    darwin.url = "github:nix-darwin/nix-darwin/nix-darwin-26.05";
+    darwin.url = "github:nix-darwin/nix-darwin/nix-darwin-26.11";
     darwin.inputs.nixpkgs.follows = "nixpkgs";
 
     # Spotlight/Dock-compatible trampolines for nix-installed .app bundles.
@@ -419,7 +419,11 @@
           ];
 
           # Etcd voters still on the previous nixpkgs (see nixpkgs-hold).
-          nixpkgsHoldHosts = [ ];
+          nixpkgsHoldHosts = [
+            "srv4"
+            "srv8"
+            "srv9"
+          ];
 
           mkNixosHostWith =
             pkgsInput: profile: extraModules:

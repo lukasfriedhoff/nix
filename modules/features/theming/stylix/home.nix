@@ -103,6 +103,9 @@ in
           # targets here (alacritty, vscode, kvantum) need no overlay.
           stylix.overlays.enable = false;
         }
+        # Stylix's gtk/x11 targets set home.pointerCursor.* on macOS too, where
+        # no cursor theme exists; Home Manager 26.11 then wants its name.
+        (lib.mkIf pkgs.stdenv.hostPlatform.isDarwin { home.pointerCursor.enable = false; })
         (lib.mkIf
           (pkgs.stdenv.hostPlatform.isLinux && config.qt.kvantum.enable && config.qt.kvantum.themes != [ ])
           {

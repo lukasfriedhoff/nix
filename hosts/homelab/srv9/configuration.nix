@@ -122,7 +122,7 @@ in
       efi.canTouchEfiVariables = true;
     };
     # <client-ip>:<server-ip>:<gateway>:<netmask>:<hostname>:<device>:<autoconf>
-    kernelParams = [
+    kernelParams = lib.optionals (lib.versionOlder lib.trivial.release "26.11") [
       "ip=${managementAddress}::${managementGateway}:255.255.255.0:${hostName}:${initrdUnlockInterface}:off"
     ];
     initrd = {
@@ -140,7 +140,9 @@ in
       # on, nixpkgs' initrd-network.nix loops `udhcpc -i $iface … <extraArgs>`
       # over every NIC in /sys/class/net; a trailing `-i eno3` only redirected
       # all four runs at eno3, whose own MAC has no reservation (pool lease).
-      network.udhcpc.enable = false;
+      network = lib.optionalAttrs (lib.versionOlder lib.trivial.release "26.11") {
+        udhcpc.enable = false;
+      };
       luks.devices = lib.mkForce {
         cryptroot = {
           device = "/dev/disk/by-id/${systemDiskId}-part2";
@@ -171,6 +173,9 @@ in
   homelab.initrdSsh = {
     enable = true;
     authorizedKeyFile = ./initrd-authorized.pub;
+    interface = initrdUnlockInterface;
+    address = "${managementAddress}/24";
+    gateway = managementGateway;
   };
 
   sops.secrets = {

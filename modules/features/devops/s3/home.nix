@@ -25,7 +25,7 @@ in
         aws
         pkgs.stu
         # nixpkgs dropped minio-client (abandoned upstream).
-        (if lib.versionOlder lib.trivial.release "27.05" then pkgs.minio-client else pkgs.rclone)
+        (if lib.versionOlder lib.trivial.release "26.11" then pkgs.minio-client else pkgs.rclone)
       ];
 
       # # Bash completion for `aws`

@@ -22,8 +22,9 @@ usage() {
 Usage: scripts/homelab/unlock.sh <host> [options] [<secret-path> [<remote-path>]]
 
 Decrypts the LUKS passphrase (SOPS-encrypted) and streams it to the initrd
-SSH listener for the given host, writing the passphrase to the target path
-(default: /crypt-ramfs/passphrase) with mode 600 so the boot process can continue.
+SSH listener for the given host, which answers the pending systemd passphrase
+prompt with it. Hosts still on NixOS 26.05 (scripted stage 1) get it written to
+the remote path (default: /crypt-ramfs/passphrase) with mode 600 instead.
 
 Defaults:
   secret-path: <nix-secrets>/secrets/profiles/personal/shared/luks/<host>.txt
@@ -34,7 +35,7 @@ Defaults:
 Options:
   --secret <path>          Override secret path
   --target <ssh-target>    Override SSH target (e.g. root@192.168.122.30)
-  --remote-path <path>     Override remote passphrase path
+  --remote-path <path>     Override remote passphrase path (scripted stage 1 only)
   --identity <keyfile>     SSH identity file
   --port <port>            SSH port (useful with --target root@IP, usually 2222)
   --ssh-option <opt>       Additional SSH option (repeatable; passed as -o <opt>)
@@ -352,10 +353,13 @@ build_ssh_cmd() {
   done
 }
 
+# shellcheck source=scripts/homelab/unlock-remote.sh
+. "$(dirname "${BASH_SOURCE[0]}")/unlock-remote.sh"
+
 unlock_once() {
   local err_file="$1"
   build_ssh_cmd
-  if sops -d "$secret" | tr -d '\r\n' | "${ssh_cmd[@]}" "$target" "umask 077; install -m 600 /dev/stdin '${remote_path}'" 2>"$err_file"; then
+  if sops -d "$secret" | tr -d '\r\n' | "${ssh_cmd[@]}" "$target" "$(unlock_remote_script "$remote_path")" 2>"$err_file"; then
     return 0
   fi
   cat "$err_file" >&2

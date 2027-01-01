@@ -68,6 +68,7 @@ in
   homelab.initrdSsh = {
     enable = true;
     authorizedKeyFile = ./initrd-authorized.pub;
+    interface = "eno1";
   };
 
   # Only cryptroot is unlocked in initrd; the 5 longhorn LUKS devices are

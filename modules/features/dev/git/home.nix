@@ -53,6 +53,12 @@ in
 
         # Sensible defaults
         settings = {
+          # Work: credentials ONLY for the vault repo. Git matches credential
+          # sections by URL prefix, so this never applies to any other repo on
+          # git.h4xx.io - the machine account cannot reach them anyway.
+          "credential \"https://git.h4xx.io/lukasf/second-brain\"" = lib.mkIf workSystem {
+            helper = "${homeDir}/.config/git/second-brain-credential-helper.sh";
+          };
           init.defaultBranch = "main";
           pull.ff = "only";
           push.default = "current";
@@ -95,14 +101,6 @@ in
             path = "~/.gitconfig-chaospott";
           };
         };
-      };
-
-      # Work: credentials ONLY for the vault repo. Git matches credential
-      # sections by URL prefix, so this never applies to any other repo on
-      # git.h4xx.io - the machine account cannot reach them anyway.
-      programs.git.extraConfig = lib.mkIf workSystem {
-        "credential \"https://git.h4xx.io/lukasf/second-brain\"".helper =
-          "${homeDir}/.config/git/second-brain-credential-helper.sh";
       };
 
       home.file.".config/git/second-brain-credential-helper.sh" = lib.mkIf workSystem {

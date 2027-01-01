@@ -116,6 +116,12 @@ If you do add one: generate with `age-keygen`, store it in nix-secrets under
     port = 2222;
   };
   ```
+  Stage 1 is systemd (NixOS 26.11 removed the scripted one) and gets one
+  networkd unit from this module. By default every Ethernet port does DHCP with
+  its MAC as client ID. Set `interface` to the cabled port on multi-NIC hosts,
+  and `address` + `gateway` when the runtime address belongs to a bond MAC that
+  stage 1 does not present (srv4, srv9). The `initrd-ssh-unlock` check in
+  `nix/tests.nix` boots this path in a VM.
 - Create the `initrd-authorized.pub` file next to the host config (public keys
   are safe to store in git):
   ```bash

@@ -6,6 +6,9 @@
 
 let
   cfg = config.homelab.initrdSsh;
+  # TEMPORARY: hosts held on 26.05 (nixpkgsHoldHosts) keep their scripted
+  # stage 1 until they roll. Remove with the last held host.
+  scriptedStage1 = lib.versionOlder lib.trivial.release "26.11";
 in
 {
   options.homelab.initrdSsh = {
@@ -23,8 +26,28 @@ in
       description = "SSH port to expose in initrd for remote unlock.";
     };
 
+    interface = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "eno1";
+      description = "Cabled port stage 1 brings up. Null brings up every Ethernet port.";
+    };
+
+    address = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "10.3.30.31/24";
+      description = "Static stage 1 address in CIDR notation. Null uses DHCP, identified by the port's MAC.";
+    };
+
+    gateway = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Default gateway that goes with `address`.";
+    };
+
     hostKeys = lib.mkOption {
-      type = lib.types.listOf lib.types.str;
+      type = lib.types.listOf (lib.types.either lib.types.str lib.types.path);
       default = [ "/etc/ssh/ssh_host_ed25519_key" ];
       description = "Host keys exposed by the initrd SSH server.";
     };
@@ -47,6 +70,10 @@ in
             assertion = cfg.authorizedKeyFile != null;
             message = "homelab.initrdSsh.authorizedKeyFile must be set when initrd SSH is enabled.";
           }
+          {
+            assertion = cfg.address == null || (cfg.interface != null && cfg.gateway != null);
+            message = "homelab.initrdSsh.address needs interface and gateway.";
+          }
         ];
       }
       (lib.mkIf (cfg.authorizedKeyFile != null) (
@@ -54,10 +81,54 @@ in
           authorizedKey = builtins.readFile cfg.authorizedKeyFile;
         in
         {
-          boot.initrd.systemd.enable = lib.mkDefault false;
+          boot.initrd.systemd =
+            if scriptedStage1 then
+              { enable = lib.mkDefault false; }
+            else
+              {
+                # One explicit unit instead of the ones NixOS derives from
+                # networking.interfaces: those describe the stage 2 bridges and
+                # VLANs, none of which exist while the disk is still locked.
+                network = {
+                  netdevs = lib.mkForce { };
+                  networks = lib.mkForce {
+                    "10-unlock" = {
+                      matchConfig =
+                        if cfg.interface != null then
+                          { Name = cfg.interface; }
+                        else
+                          {
+                            Type = "ether";
+                            Kind = "!*";
+                          };
+                      networkConfig = {
+                        # Drop the address before stage 2 enslaves the port.
+                        KeepConfiguration = false;
+                        IPv6AcceptRA = false;
+                      }
+                      // (
+                        if cfg.address != null then
+                          {
+                            Address = cfg.address;
+                            Gateway = cfg.gateway;
+                          }
+                        else
+                          { DHCP = "ipv4"; }
+                      );
+                      # The router's reservations match option 61 as 01 + MAC;
+                      # networkd would send a DUID by default.
+                      dhcpV4Config = lib.mkIf (cfg.address == null) {
+                        ClientIdentifier = "mac";
+                        Hostname = config.networking.hostName;
+                      };
+                    };
+                  };
+                };
+              };
 
           boot.initrd.network = {
             enable = true;
+            flushBeforeStage2 = true;
             ssh = {
               enable = true;
               inherit (cfg) port;

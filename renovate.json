@@ -31,7 +31,7 @@
       ],
       "depNameTemplate": "nixpkgs",
       "packageNameTemplate": "https://github.com/NixOS/nixpkgs",
-      "currentValueTemplate": "nixos-26.05",
+      "currentValueTemplate": "nixos-26.11",
       "datasourceTemplate": "git-refs",
       "versioningTemplate": "git"
     },
