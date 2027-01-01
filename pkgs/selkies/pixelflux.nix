@@ -47,6 +47,21 @@ python3Packages.buildPythonPackage rec {
     hash = "sha256-2dgcHix4jOf9p6Maz2tl1BxoNFbmhAsT2DIVU+xbK/E=";
   };
 
+  # ffmpeg-sys-next stands in for the CUDA SDK with hand-written typedefs, and
+  # FFmpeg 9.1's hwcontext_cuda.h uses two more. The descriptor is embedded by
+  # value, so it needs the real layout. Drop once ffmpeg-sys-next supports 9.1.
+  postPatch = ''
+    substituteInPlace "$cargoDepsCopy"/source-registry-0/ffmpeg-sys-next-9.0.0/hwcontext_wrapper.h \
+      --replace-fail 'typedef struct CUstream_st *CUstream;' 'typedef struct CUstream_st *CUstream;
+    #include <stddef.h>
+    typedef struct CUarray_st *CUarray;
+    typedef struct CUDA_ARRAY3D_DESCRIPTOR_st {
+      size_t Width, Height, Depth;
+      int Format;
+      unsigned int NumChannels, Flags;
+    } CUDA_ARRAY3D_DESCRIPTOR;'
+  '';
+
   build-system = with python3Packages; [
     setuptools
     setuptools-rust
