@@ -58,12 +58,12 @@ jobs:
       # Pinned, and the store volume is named after the tag: Docker seeds an
       # empty named volume from the image's /nix on first use, after which the
       # volume's nix binary wins over the image's. Bump both together.
-      image: nixos/nix:2.36.0
+      image: nixos/nix:2.36.1
       # Persistent /nix on the runner's dind PVC (allowed by valid_volumes in
       # flux-apps forgejo-runner config): flake inputs and tools survive
       # between runs instead of being re-downloaded on every push.
       volumes:
-        - ci-nix-store-2.36.0:/nix
+        - ci-nix-store-2.36.1:/nix
     steps:
       - name: Enable flakes
         run: |
@@ -215,12 +215,12 @@ jobs:
       # Pinned, and the store volume is named after the tag: Docker seeds an
       # empty named volume from the image's /nix on first use, after which the
       # volume's nix binary wins over the image's. Bump both together.
-      image: nixos/nix:2.36.0
+      image: nixos/nix:2.36.1
       # Persistent /nix on the runner's dind PVC (allowed by valid_volumes in
       # flux-apps forgejo-runner config): flake inputs and tools survive
       # between runs instead of being re-downloaded on every push.
       volumes:
-        - ci-nix-store-2.36.0:/nix
+        - ci-nix-store-2.36.1:/nix
     steps:
       - name: Enable flakes
         run: |
