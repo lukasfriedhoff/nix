@@ -53,8 +53,10 @@ in
       type = lib.types.listOf lib.types.str;
       default = [
         "root"
-        "nixos"
-      ];
+      ]
+      # personalServer creates no bootstrap account next to loginPassword.
+      ++ lib.optional (!(config.lukasf.loginPassword.enable or false)) "nixos";
+      defaultText = lib.literalExpression ''[ "root" "nixos" ], without "nixos" when lukasf.loginPassword is enabled'';
       description = "User accounts that should trust the initrd unlock key post-boot.";
     };
   };

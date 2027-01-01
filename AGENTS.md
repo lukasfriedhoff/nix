@@ -223,7 +223,7 @@ Hosts are assigned profiles (`tux`, `tab`, `srv1`, `mac`, …) that determine:
   - `secrets/profiles/personal/{desktops,servers,shared}` for personal scope.
   - `secrets/profiles/work/{desktops,servers,shared}` for work scope.
 - Age key locations: desktops `~/.config/sops/age/keys.txt` (bootstrapped to `/var/lib/sops-nix/age/keys.txt`), servers `/var/lib/sops-nix/age/keys.txt`.
-- Login password hashes come from sops: personal hosts share `secrets/profiles/personal/shared/login-password-hash.txt` (srv9 keeps a per-host copy); work servers consume `<server>/root-password-hash.txt` + `nixos-password-hash.txt` via `work.server` and need their age key in place before deploying. `hashedPasswordFile` is declarative — edit the secret and redeploy to rotate.
+- Login passwords are per host: `lukasf.loginPassword.enable = true` reads `<primary>/login-password-hash.txt` for root and lukasf. Write it with `scripts/personal/set-login-password.sh <host>`, push nix-secrets, then bump the `nix-secrets` input. The module sets `users.mutableUsers = false`; without that NixOS reads `hashedPasswordFile` only when it creates the account, so a rotated hash never arrives. Each host needs its own `login-password-hash` rule at the top of `.sops.yaml`. Hosts without the option still use the shared `secrets/profiles/personal/shared/login-password-hash.txt`, whose hash is public in this repo's history. Work servers consume `<server>/root-password-hash.txt` + `nixos-password-hash.txt` via `work.server` and need their age key in place before deploying.
 - Keep private IPs out of git; put real hostnames in the nix-secrets repo under `secrets/.../ssh/hostnames-private.conf`.
 - Day-to-day sops usage (run inside the nix-secrets checkout):
   ```bash

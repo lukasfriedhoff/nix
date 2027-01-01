@@ -29,7 +29,8 @@ in
       default = defaultPasswordHash;
       description = ''
         SHA-512 password hash used for the root and nixos users (defaults to
-        "ChangeMeNow!"; change immediately after install).
+        "ChangeMeNow!"; change immediately after install). Unused when
+        <option>lukasf.loginPassword.enable</option> is set.
       '';
     };
 
@@ -53,14 +54,18 @@ in
     networking.useDHCP = lib.mkDefault true;
     time.timeZone = lib.mkDefault "Europe/Berlin";
 
-    users.mutableUsers = true;
+    users.mutableUsers = lib.mkDefault true;
 
-    users.users.root.initialHashedPassword = cfg.defaultPasswordHash;
-    users.users.nixos = {
-      isNormalUser = true;
-      description = "Bootstrap user";
-      extraGroups = [ "wheel" ];
-      initialHashedPassword = cfg.defaultPasswordHash;
+    # The bootstrap password is public. A host with its own login password
+    # gets neither it nor the bootstrap account.
+    users.users = lib.mkIf (!config.lukasf.loginPassword.enable) {
+      root.initialHashedPassword = cfg.defaultPasswordHash;
+      nixos = {
+        isNormalUser = true;
+        description = "Bootstrap user";
+        extraGroups = [ "wheel" ];
+        initialHashedPassword = cfg.defaultPasswordHash;
+      };
     };
 
     services.openssh = {

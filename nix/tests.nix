@@ -113,6 +113,79 @@
             '';
         };
 
+      # The secret has to win over a password that is already set on the host;
+      # with mutable users a rotated hash never arrives.
+      loginPasswordTest =
+        let
+          fixture = pkgs.runCommand "login-password-fixture" { } ''
+            export HOME=$TMPDIR
+            mkdir $out
+            ${pkgs.age}/bin/age-keygen -o $out/key.txt
+            printf 'correct horse battery' | ${pkgs.mkpasswd}/bin/mkpasswd -m yescrypt -s > hash
+            ${lib.getExe pkgs.sops} encrypt --age "$(${pkgs.age}/bin/age-keygen -y $out/key.txt)" \
+              --input-type binary --output-type binary hash > $out/login-password-hash.txt
+          '';
+        in
+        pkgs.testers.nixosTest {
+          name = "login-password";
+          nodes.machine = _: {
+            imports = [
+              inputs.sops-nix.nixosModules.sops
+              ../modules/features/login-password/nixos.nix
+              ../modules/features/homelab/personal-server/nixos.nix
+            ];
+            homelab.personalServer.enable = true;
+            lukasf.loginPassword = {
+              enable = true;
+              sopsFile = "${fixture}/login-password-hash.txt";
+            };
+            users.users.lukasf = {
+              isNormalUser = true;
+              extraGroups = [ "wheel" ];
+            };
+            sops.validateSopsFiles = false;
+            sops.age.keyFile = "/run/age-key.txt";
+            boot.initrd.systemd = {
+              contents."/etc/age-key.txt".source = "${fixture}/key.txt";
+              services.age-key = {
+                wantedBy = [ "initrd.target" ];
+                before = [ "initrd.target" ];
+                unitConfig.DefaultDependencies = false;
+                serviceConfig.Type = "oneshot";
+                script = "cp /etc/age-key.txt /run/age-key.txt";
+              };
+            };
+            system.stateVersion = "26.05";
+          };
+          testScript = ''
+            machine.wait_for_unit("multi-user.target")
+
+            def shadow(user):
+                return machine.succeed(f"getent shadow {user} | cut -d: -f2").strip()
+
+            expected = machine.succeed("cat /run/secrets-for-users/login-password-hash").strip()
+            assert expected.startswith("$y$")
+            assert shadow("root") == expected
+            assert shadow("lukasf") == expected
+            machine.fail("id nixos")
+
+            # State of an installed host: another password, a leftover account.
+            machine.succeed("echo root:old-password | chpasswd; echo lukasf:old-password | chpasswd")
+            machine.succeed("useradd -m -G wheel nixos")
+            assert shadow("root") != expected
+            machine.succeed("/run/current-system/activate")
+            assert shadow("root") == expected
+            assert shadow("lukasf") == expected
+            machine.fail("id nixos")
+
+            machine.wait_until_tty_matches("1", "login: ")
+            machine.send_chars("lukasf\n")
+            machine.wait_until_tty_matches("1", "Password: ")
+            machine.send_chars("correct horse battery\n")
+            machine.wait_until_succeeds("pgrep -u lukasf bash")
+          '';
+        };
+
       gcRootsCleanerTest = pkgs.testers.nixosTest {
         name = "nix-gc-roots-cleaner";
         nodes.machine =
@@ -715,6 +788,7 @@
         {
           pipewire-stack = pipewireTest;
           initrd-ssh-unlock = initrdSshUnlockTest;
+          login-password = loginPasswordTest;
           nix-gc-roots-cleaner = gcRootsCleanerTest;
           nix-registry = nixRegistryTest;
           nix-free-space-floor = nixFreeSpaceFloorTest;

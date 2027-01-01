@@ -224,7 +224,7 @@ fi
 
 echo ">> Ensuring ${sops_cfg} contains Age recipient (commented with hostname)"
 python3 - "$host" "$age_recipient" "$sops_cfg" <<'PY'
-import sys, pathlib
+import re, sys, pathlib
 host, recipient, path = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3])
 lines = path.read_text().splitlines(keepends=True)
 
@@ -234,7 +234,7 @@ lines = [l for l in lines if (f"# {host}" not in l and recipient not in l)]
 # Find the personal servers block and insert after the last age entry therein.
 block_start = None
 for i, l in enumerate(lines):
-  if "path_regex: ^secrets/profiles/personal/servers/" in l:
+  if "path_regex: ^secrets/profiles/personal/servers/.*" in l:
         block_start = i
         break
 if block_start is None:
@@ -257,7 +257,21 @@ for i in range(insert_at - 1, block_start, -1):
 
 insert_pos = last_age_idx + 1 if last_age_idx is not None else insert_at
 new_line = f"          - {recipient} # {host}\n"
+
+# The login password hash is for this host and the personal desktops only.
+# Its rule has to come before the broader ones; sops uses the first match.
+desktops = [
+    l for l in lines[block_start:insert_at]
+    if re.search(r"# (tux|tab|lenovo)-h4xx-", l)
+]
 lines.insert(insert_pos, new_line)
+rule = f"  - path_regex: ^secrets/profiles/personal/servers/{host}/login-password-hash\\.txt$\n"
+if rule in lines:
+    start = lines.index(rule) + 1
+    lines.insert(start + 2, new_line)
+else:
+    first = lines.index("creation_rules:\n") + 1
+    lines[first:first] = [rule, "    key_groups:\n", "      - age:\n", new_line, *desktops]
 
 path.write_text("".join(lines))
 PY
@@ -276,6 +290,12 @@ PY
 )"
   printf "%s" "$pass" > "$luks_secret"
   SOPS_CONFIG="$sops_cfg" sops --encrypt --input-type binary --in-place "$luks_secret"
+fi
+
+if [[ -f "${secrets_dir}/secrets/profiles/personal/servers/${host}/login-password-hash.txt" ]]; then
+  echo ">> Keeping the existing login password of ${host}"
+else
+  "${repo_root}/scripts/personal/set-login-password.sh" --no-commit "$host"
 fi
 
 config_path="${dest_dir}/configuration.nix"
@@ -310,6 +330,16 @@ cfg = f"""{{
     enable = true;
     managementPubKey = null;
     usePasswordAuth = false;
+  }};
+  lukasf.loginPassword.enable = true;
+  users.groups.sudo = {{ }};
+  users.users.lukasf = {{
+    isNormalUser = true;
+    group = "users";
+    extraGroups = [
+      "sudo"
+      "wheel"
+    ];
   }};
 
   boot.loader.systemd-boot.enable = true;

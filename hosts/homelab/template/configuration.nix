@@ -16,15 +16,26 @@
   networking.hostName = "changeme-short";
   shared.network.domain = "changeme.domain";
 
-  # Personal homelab defaults (DHCP, SSH, bootstrap password) live here.
+  # Personal homelab defaults (DHCP, SSH) live here.
   homelab.personalServer = {
     enable = true;
-    # Default hash corresponds to "ChangeMeNow!" for console logins; override if you prefer another bootstrap secret.
-    # defaultPasswordHash = "...";
     # managementPubKey is resolved relative to secrets.specialArgs; leave null when you feed initrd-authorized.pub directly.
     managementPubKey = null;
     # Set to true only if you need temporary SSH password auth.
     usePasswordAuth = false;
+  };
+
+  # Console password of root and lukasf, written with
+  # scripts/personal/set-login-password.sh <host>.
+  lukasf.loginPassword.enable = true;
+  users.groups.sudo = { };
+  users.users.lukasf = {
+    isNormalUser = true;
+    group = "users";
+    extraGroups = [
+      "sudo"
+      "wheel"
+    ];
   };
 
   boot.loader.systemd-boot.enable = true;

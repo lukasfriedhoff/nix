@@ -1,9 +1,11 @@
 ## Personal homelab server template
 
 This flow reuses `hosts/homelab/template` to spin up a new personal node with
-DHCP networking, Europe/Berlin timezone, and console bootstrap passwords (hash
-of `ChangeMeNow!` for both `root` and `nixos`; SSH password auth stays disabled
-unless you flip `usePasswordAuth`).
+DHCP networking, Europe/Berlin timezone, and its own console password for
+`root` and `lukasf` (`lukasf.loginPassword`; `new-host.sh` asks for it). SSH
+password auth stays disabled unless you flip `usePasswordAuth`. To change the
+password later, run `scripts/personal/set-login-password.sh <host>`, push
+nix-secrets and bump the `nix-secrets` input.
 
 All `secrets/profiles/...` paths below live in the private nix-secrets repo;
 run `sops` against the local checkout (default `../nix-secrets` next to this

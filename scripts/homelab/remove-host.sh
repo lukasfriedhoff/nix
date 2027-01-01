@@ -302,9 +302,18 @@ PY
 
 # Purge host-specific Age recipient comments from the nix-secrets .sops.yaml
 python3 - "$host" "${secrets_dir}/.sops.yaml" <<'PY'
-import sys, pathlib
+import re, sys, pathlib
 host, path = sys.argv[1], pathlib.Path(sys.argv[2])
 text = path.read_text()
+# The host's own rules go as a whole; dropping single lines would leave their
+# recipients attached to the rule above.
+text = re.sub(
+    rf"^  - path_regex: \^secrets/profiles/personal/servers/{re.escape(host)}/.*\n(?:    .*\n)*",
+    "",
+    text,
+    flags=re.M,
+)
+path.write_text(text)
 if host in text:
     new = "\n".join(line for line in text.splitlines() if host not in line)
     path.write_text(new + ("\n" if text.endswith("\n") else ""))
