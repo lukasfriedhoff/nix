@@ -50,7 +50,6 @@ in
   };
 
   users.users.root.openssh.authorizedKeys.keyFiles = [ ./initrd-authorized.pub ];
-  users.users.nixos.openssh.authorizedKeys.keyFiles = [ ./initrd-authorized.pub ];
 
   # k8s node: no swap (etcd fsync latency + kubelet semantics); the disko
   # swap partition stays dormant.
@@ -119,13 +118,8 @@ in
     owner = "root";
   };
 
+  lukasf.loginPassword.enable = true;
   users.groups.sudo = { };
-  sops.secrets."login-password-hash" = {
-    sopsFile = "${secrets.profileShared}/login-password-hash.txt";
-    format = "binary";
-    neededForUsers = true;
-  };
-
   users.users.lukasf = {
     isNormalUser = true;
     group = "users";
@@ -133,10 +127,5 @@ in
       "sudo"
       "wheel"
     ];
-    hashedPasswordFile = config.sops.secrets."login-password-hash".path;
-  };
-  users.users.root = {
-    initialHashedPassword = lib.mkForce null;
-    hashedPasswordFile = config.sops.secrets."login-password-hash".path;
   };
 }
