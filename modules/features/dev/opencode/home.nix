@@ -20,6 +20,17 @@ let
   pin = name: version: "${name}@${version}";
 
   dgx = cfg.dgxSpark;
+  # Declared well under the engine's 1,048,576-token window on purpose:
+  # opencode compacts on its own relative to this size, while DCP only
+  # nudges the model. With the full window declared a session grew to
+  # 804k tokens (2027-01-02): 6-11 s before every answer instead of 1-2 s,
+  # an 11 minute read after an engine restart, and three quarters of the
+  # KV pool that the Spark's four slots share. Measured with 40,000/8,000:
+  # compaction fires at roughly 60% of the declared context.
+  sparkDeepSeekLimit = {
+    context = 360000;
+    output = 32768;
+  };
   sparkPruneMax = m: lib.min dgx.pruneAbove ((m.limit.context or dgx.pruneAbove) * 3 / 4);
   # Decrypted at activation; opencode reads it via {file:} at startup, so
   # the key never enters the store or the generated opencode.json.
@@ -219,11 +230,8 @@ in
         type = lib.types.attrsOf lib.types.anything;
         default = {
           "DeepSeek-V4.1-Flash-1214" = {
-            name = "DeepSeek V4.1 Flash (DGX Spark, 1M, vision)";
-            limit = {
-              context = 1048576;
-              output = 131072;
-            };
+            name = "DeepSeek V4.1 Flash (DGX Spark, vision)";
+            limit = sparkDeepSeekLimit;
             modalities = {
               input = [
                 "text"
@@ -235,11 +243,8 @@ in
           # Same engine and window, abliterated weights
           # (~/DeepSeek-V4.1-Flash-1214-abliterated/start.sh on the Spark).
           "DeepSeek-V4.1-Flash-1214-abliterated" = {
-            name = "DeepSeek V4.1 Flash abliterated (DGX Spark, 1M, vision)";
-            limit = {
-              context = 1048576;
-              output = 131072;
-            };
+            name = "DeepSeek V4.1 Flash abliterated (DGX Spark, vision)";
+            limit = sparkDeepSeekLimit;
             modalities = {
               input = [
                 "text"
